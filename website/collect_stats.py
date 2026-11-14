@@ -48,6 +48,9 @@ GHCR_PAGE = "https://github.com/orgs/HBBSoftware/packages/container/package/delt
 AMO = "https://addons.mozilla.org/api/v5/addons/addon/deltasync-keepass-search-go/"
 EDGE = ("https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/"
         "dpmaneajjlanhipmbgdpdnfljiigdnjo")
+# The Chrome Web Store has no public API for an item's numbers; the user count
+# is only on the item page. hl=en pins the wording the parser looks for.
+CHROME = "https://chromewebstore.google.com/detail/bilgianamdfdhkfhjhcmikpkpfcbilbe?hl=en"
 
 SITE = os.environ.get("STATS_SITE", "https://deltasync.org")
 STATS_PATH = os.environ.get("STATS_PATH", "")
@@ -148,6 +151,18 @@ def edge_installs():
     return json.loads(fetch(EDGE, "application/json")).get("activeInstallCount")
 
 
+def chrome_users():
+    """Chrome Web Store: the "N users" on the item page — Google's count of
+    browsers that have the extension installed and enabled, updated weekly.
+    Past 1,000 the store rounds and adds a "+" ("1,000+ users"); then this is
+    a floor, like AMO's figure."""
+    page = fetch(CHROME)
+    m = re.search(r">\s*([0-9][0-9,]*)\+?\s+users?\s*<", page)
+    if not m:
+        raise ValueError("no user count on the store page")
+    return int(m.group(1).replace(",", ""))
+
+
 def site_views():
     """Per-day page-view totals from px.php.
 
@@ -187,7 +202,8 @@ def main() -> int:
     # on its own and a failure is recorded as null rather than raised.
     for name, fn in (("dockerhub", dockerhub_pulls),
                      ("github_releases", github_release_downloads),
-                     ("edge_installs", edge_installs)):
+                     ("edge_installs", edge_installs),
+                     ("chrome_users", chrome_users)):
         try:
             row[name] = fn()
             print(f"  {name}: {row[name]}")
@@ -311,9 +327,9 @@ PAGE = """<!DOCTYPE html>
      3:1 for tre af dem — derfor baerer hver serie baade en farveprik OG sit navn
      i tekst, har sin vaerdi skrevet ved kurvens ende, og findes i tabellen.
      Identitet hviler aldrig paa farve alene. */
-  :root { --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; }
+  :root { --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#7a5af0; }
   @media (prefers-color-scheme: dark) {
-    :root { --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#008300; }
+    :root { --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#008300; --s7:#9479f5; }
   }
 
   .wrap { max-width: 60rem; margin: 0 auto; padding: var(--space-8) var(--space-4); }
@@ -416,6 +432,8 @@ const PEOPLE = [
     note: "addons.mozilla.org. Gennemsnitligt antal installationer der sender telemetri." },
   { key: "edge_installs", name: "Edge \u2014 aktive installationer", color: "var(--s2)",
     note: "Microsofts butik. Installationer der stadig findes, ikke hentninger." },
+  { key: "chrome_users", name: "Chrome \u2014 brugere", color: "var(--s7)",
+    note: "Chrome Web Store. Browsere hvor udvidelsen er installeret og sl\u00e5et til; Google opdaterer tallet ugentligt." },
   { key: "github_releases", name: "GitHub \u2014 hentede filer", color: "var(--s3)",
     note: "Udgivelsesfiler, mest Android-APK\u2019er. En hentning er en handling, ikke et kald." },
 ];
