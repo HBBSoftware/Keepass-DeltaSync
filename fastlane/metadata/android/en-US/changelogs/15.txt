@@ -1,0 +1,3 @@
+Custom icons now sync with their image. Before, only a reference to the icon reached your other devices, so entries showed a blank icon there, and opening one in KeePassXC could reset it everywhere.
+
+This version also targets Android 16 (API 36) and is aligned for phones that use 16 KB memory pages.

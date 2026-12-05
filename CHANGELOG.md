@@ -6,14 +6,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-
-- **Custom icon images on Android (Android)** — the same fix in the app: it
-  sends the image with an entry or group that has a custom icon, and adds an
-  icon it receives to the database's Meta when the database lacks it, without
-  touching the entries' times. Android does not resend old entries on its own;
-  the desktop client's one-time resend covers that.
-
 ### Security
 
 - **The deploy scripts sent the SFTP password before checking the host key
@@ -192,6 +184,19 @@ project adheres to [Semantic Versioning](https://semver.org/).
   was hard to read against the near-black dark-theme background, affecting
   links, switches and buttons. A `values-night` override lightens it to
   `#A8C7FF`.
+
+## [android/v0.4.9] — 2026-12-05
+
+The first release on F-Droid and GitHub with the 0.4.8 changes below (target
+API 36, 16 KB page alignment), which until now had only gone to Google Play.
+
+### Fixed
+
+- **Custom icon images on Android (Android)** — the same fix in the app: it
+  sends the image with an entry or group that has a custom icon, and adds an
+  icon it receives to the database's Meta when the database lacks it, without
+  touching the entries' times. Android does not resend old entries on its own;
+  the desktop client's one-time resend covers that.
 
 ## [client/v1.10.4] — 2026-12-05
 
