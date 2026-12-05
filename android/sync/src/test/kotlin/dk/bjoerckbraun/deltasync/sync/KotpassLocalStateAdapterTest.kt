@@ -571,6 +571,62 @@ class KotpassLocalStateAdapterTest {
         assertEquals(before.tombstones, after.tombstones, "tombstones")
     }
 
+    /**
+     * #5: billedet bag et custom ikon bor i Meta. read() skal sende det med
+     * entry'en, og applyToDatabase() skal lægge det ind på en enhed der kun
+     * har referencen — uden at røre entry'ens tid (fejlen med det store push).
+     */
+    @Test
+    fun `custom icon image travels with the entry and is added on apply`() {
+        val iconId = UUID.fromString("abababab-abab-abab-abab-abababababab")
+        val entryId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 1, 2, 3)
+        val old = Instant.parse("2026-05-29T10:00:00Z").toJavaInstant()
+
+        val source = freshDatabase()
+            .modifyMeta { copy(customIcons = mapOf(iconId to app.keemobile.kotpass.models.CustomIcon(png, "fav", old))) }
+            .modifyParentGroup { copy(entries = entries + kotpassEntry(entryId, "Med ikon").copy(customIconUuid = iconId)) }
+
+        val state = KotpassLocalStateAdapter.read(source)
+        val sent = state.entries.getValue(entryId.toString())
+        assertNotNull(sent.customIcon)
+        assertTrue(sent.customIcon!!.data.contentEquals(png))
+        assertEquals("fav", sent.customIcon!!.name)
+
+        // Rundtur gennem JSON, som på wiren.
+        val wire = dk.bjoerckbraun.deltasync.canonical.CanonicalJson
+        val json = wire.encodeToString(dk.bjoerckbraun.deltasync.canonical.Entry.serializer(), sent)
+        val decoded = wire.decodeFromString(dk.bjoerckbraun.deltasync.canonical.Entry.serializer(), json)
+        assertEquals(sent, decoded)
+
+        // Modtageren har entry'en med referencen, men ikke billedet.
+        val target = freshDatabase()
+            .modifyParentGroup { copy(entries = entries + kotpassEntry(entryId, "Med ikon").copy(customIconUuid = iconId)) }
+        assertTrue(target.content.meta.customIcons.isEmpty())
+        val targetState = KotpassLocalStateAdapter.read(target)
+        targetState.entries[entryId.toString()] = decoded
+
+        val result = KotpassLocalStateAdapter.applyToDatabase(targetState, target)
+        val icon = result.content.meta.customIcons[iconId]
+        assertNotNull(icon, "the missing icon must be added to Meta")
+        assertTrue(icon.data.contentEquals(png))
+        assertEquals(
+            old, result.content.group.entries.single { it.uuid == entryId }.times?.lastModificationTime,
+            "adding the icon must not touch the entry's time",
+        )
+    }
+
+    /** JSON fra en klient uden feltet læses som før. */
+    @Test
+    fun `entry json without custom_icon still decodes`() {
+        val wire = dk.bjoerckbraun.deltasync.canonical.CanonicalJson
+        val state = KotpassLocalStateAdapter.read(
+            freshDatabase().modifyParentGroup { copy(entries = entries + kotpassEntry(UUID.randomUUID(), "x")) })
+        val json = wire.encodeToString(dk.bjoerckbraun.deltasync.canonical.Entry.serializer(), state.entries.values.single())
+        assertFalse(json.contains("custom_icon\""), "no icon → no field on the wire: $json")
+        wire.decodeFromString(dk.bjoerckbraun.deltasync.canonical.Entry.serializer(), json)
+    }
+
     private fun freshDatabase(): KeePassDatabase =
         KeePassDatabase.Ver4x.create(
             rootName = "Root",

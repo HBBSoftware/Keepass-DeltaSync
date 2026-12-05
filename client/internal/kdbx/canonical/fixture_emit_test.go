@@ -45,9 +45,11 @@ func TestEmitFixture(t *testing.T) {
 		Binaries: []Binary{
 			{Name: "key.pem", Data: []byte{0x00, 0xff, 0x42}},
 		},
-		Tags:         []string{"work", "important"},
-		IconID:       0,
-		QualityCheck: &qc,
+		Tags:           []string{"work", "important"},
+		IconID:         0,
+		CustomIconUUID: "abababab-abab-abab-abab-abababababab",
+		CustomIcon:     &CustomIcon{Data: []byte{0x89, 'P', 'N', 'G'}, Name: "favicon", Modified: &mtime},
+		QualityCheck:   &qc,
 		CustomData: map[string]CustomDataItem{
 			"KPXC_ext": {V: "browser-state", Modified: &mtime},
 		},

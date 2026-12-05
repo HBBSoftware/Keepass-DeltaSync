@@ -27,6 +27,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
   icon was already reset to the default stay that way; set the icon again on
   any device.
 
+- **Custom icon images on Android (Android)** — the same fix in the app: it
+  sends the image with an entry or group that has a custom icon, and adds an
+  icon it receives to the database's Meta when the database lacks it, without
+  touching the entries' times. Android does not resend old entries on its own;
+  the desktop client's one-time resend covers that.
+
 ### Security
 
 - **The deploy scripts sent the SFTP password before checking the host key

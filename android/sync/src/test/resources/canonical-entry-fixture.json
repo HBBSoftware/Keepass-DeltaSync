@@ -42,6 +42,12 @@
     "important"
   ],
   "icon_id": 0,
+  "custom_icon_uuid": "abababab-abab-abab-abab-abababababab",
+  "custom_icon": {
+    "data": "iVBORw==",
+    "name": "favicon",
+    "modified": "2026-05-20T14:00:00Z"
+  },
   "autotype": {
     "enabled": true,
     "default_sequence": "{USERNAME}{TAB}{PASSWORD}{ENTER}"

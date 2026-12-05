@@ -42,6 +42,11 @@ data class Entry(
     /** UUID på en custom-ikon-ressource i kdbx' Meta. Tom hvis ikke sat. */
     val customIconUuid: String = "",
 
+    /** Billedet bag [customIconUuid]. Det bor i databasens Meta, ikke på
+     *  entry'en, så uden dette felt nåede kun referencen frem (#5). Null hvis
+     *  ingen custom ikon, eller billedet ikke fandtes lokalt. */
+    val customIcon: CustomIcon? = null,
+
     val foregroundColor: String = "",
     val backgroundColor: String = "",
     val overrideUrl: String = "",
@@ -94,6 +99,27 @@ data class EntryString(
     val v: String,
     val protected: Boolean = false,
 )
+
+/**
+ * Et custom ikon fra KDBX' Meta: billedet (typisk PNG), navn og hvornår det
+ * sidst blev ændret. Spejler Go's canonical.CustomIcon. UUID'en står på den
+ * entry/gruppe der bærer det.
+ */
+@Serializable
+data class CustomIcon(
+    @Serializable(with = Base64ByteArraySerializer::class)
+    val data: ByteArray,
+    val name: String = "",
+    val modified: Instant? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CustomIcon) return false
+        return name == other.name && modified == other.modified && data.contentEquals(other.data)
+    }
+
+    override fun hashCode(): Int = 31 * (31 * name.hashCode() + (modified?.hashCode() ?: 0)) + data.contentHashCode()
+}
 
 /** Inline attachment. */
 @Serializable

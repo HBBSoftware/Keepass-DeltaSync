@@ -5,6 +5,7 @@ import app.keemobile.kotpass.database.KeePassDatabase
 import app.keemobile.kotpass.database.modifiers.binaries
 import app.keemobile.kotpass.database.modifiers.modifyContent
 import app.keemobile.kotpass.database.modifiers.modifyEntry
+import app.keemobile.kotpass.database.modifiers.modifyMeta
 import app.keemobile.kotpass.database.modifiers.modifyGroup
 import app.keemobile.kotpass.database.modifiers.modifyParentGroup
 import app.keemobile.kotpass.database.modifiers.moveEntry
@@ -15,6 +16,7 @@ import app.keemobile.kotpass.models.BinaryData
 import app.keemobile.kotpass.models.BinaryReference
 import app.keemobile.kotpass.models.Group
 import dk.bjoerckbraun.deltasync.canonical.Binary
+import dk.bjoerckbraun.deltasync.canonical.CustomIcon
 import dk.bjoerckbraun.deltasync.canonical.Mapper
 import kotlinx.datetime.Instant
 import kotlinx.datetime.toJavaInstant
@@ -94,6 +96,21 @@ object KotpassLocalStateAdapter {
         // synthesize tombstones. Egen rekursion giver fuld kontrol og
         // matcher desktop'ens collectEntries 1:1.
         collectTree(db.content.group, isRoot = true, recycleBinUuid, binaryPool, state)
+
+        // Billedet bag hvert custom ikon sendes med den entry/gruppe der bruger
+        // det (#5): det bor i Meta, så uden dette nåede kun referencen frem.
+        val icons = db.content.meta.customIcons
+        if (icons.isNotEmpty()) {
+            // Ikke MutableMap.replaceAll: den er API 24, og minSdk er 23.
+            for (key in state.entries.keys.toList()) {
+                val e = state.entries.getValue(key)
+                state.entries[key] = e.copy(customIcon = iconFor(e.customIconUuid, icons))
+            }
+            for (key in state.groups.keys.toList()) {
+                val g = state.groups.getValue(key)
+                state.groups[key] = g.copy(customIcon = iconFor(g.customIconUuid, icons))
+            }
+        }
 
         // DeletedObjects: permanente sletninger. En aktiv entry vinder over
         // et stale tombstone (resurrection), så vi springer UUIDs over der
@@ -196,7 +213,7 @@ object KotpassLocalStateAdapter {
      * [KeePassDatabase.modifyBinaries].
      */
     fun applyToDatabase(state: LocalState, original: KeePassDatabase): KeePassDatabase {
-        var db = original
+        var db = addMissingIcons(original, state)
         val rootUuid = db.content.group.uuid
 
         // Snapshot start-tilstanden: eksisterende entry-/gruppe-UUIDs + hvert
@@ -307,6 +324,39 @@ object KotpassLocalStateAdapter {
         //    databasen samme ændringstid ved hver skrivning efter et pull, og
         //    næste sync skubbede alt tilbage til serveren.
         return restoreSyncedTimes(db, state)
+    }
+
+    /**
+     * Læg de custom ikoner ind i Meta som hentede entries og grupper peger på,
+     * men som databasen mangler. Et ikon der allerede findes, røres ikke.
+     * modifyMeta går via modifyContent og rører ikke entries' tider.
+     */
+    private fun addMissingIcons(db: KeePassDatabase, state: LocalState): KeePassDatabase {
+        val existing = db.content.meta.customIcons
+        val missing = mutableMapOf<UUID, app.keemobile.kotpass.models.CustomIcon>()
+        val carriers = state.entries.values.map { it.customIconUuid to it.customIcon } +
+            state.groups.values.map { it.customIconUuid to it.customIcon }
+        for ((ref, icon) in carriers) {
+            if (icon == null || icon.data.isEmpty()) continue
+            val uuid = runCatching { UUID.fromString(ref) }.getOrNull() ?: continue
+            if (uuid in existing || uuid in missing) continue
+            missing[uuid] = app.keemobile.kotpass.models.CustomIcon(
+                data = icon.data,
+                name = icon.name.ifEmpty { null },
+                lastModified = icon.modified?.toJavaInstant(),
+            )
+        }
+        if (missing.isEmpty()) return db
+        return db.modifyMeta { copy(customIcons = customIcons + missing) }
+    }
+
+    /** Billedet bag [ref] fra Meta, klar til wire-formatet; null hvis intet. */
+    private fun iconFor(ref: String, icons: Map<UUID, app.keemobile.kotpass.models.CustomIcon>): CustomIcon? {
+        if (ref.isEmpty()) return null
+        val uuid = runCatching { UUID.fromString(ref) }.getOrNull() ?: return null
+        val icon = icons[uuid] ?: return null
+        if (icon.data.isEmpty()) return null
+        return CustomIcon(data = icon.data, name = icon.name ?: "", modified = icon.lastModified?.toKotlinInstant())
     }
 
     /**

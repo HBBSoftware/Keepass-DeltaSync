@@ -34,6 +34,9 @@ data class Group(
     /** UUID på en custom-ikon-ressource. Tom hvis ikke sat. */
     val customIconUuid: String = "",
 
+    /** Billedet bag [customIconUuid]; se [Entry.customIcon]. */
+    val customIcon: CustomIcon? = null,
+
     val times: Times,
 )
 

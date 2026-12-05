@@ -50,6 +50,13 @@ class EntryTest {
         // Tags
         assertEquals(listOf("work", "important"), entry.tags)
 
+        // Custom ikon (#5): reference + billedet, base64 som Binary.data
+        assertEquals("abababab-abab-abab-abab-abababababab", entry.customIconUuid)
+        assertNotNull(entry.customIcon)
+        assertTrue(entry.customIcon!!.data.contentEquals(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())))
+        assertEquals("favicon", entry.customIcon.name)
+        assertEquals(Instant.parse("2026-05-20T14:00:00Z"), entry.customIcon.modified)
+
         // AutoType
         assertNotNull(entry.autotype)
         assertEquals(true, entry.autotype!!.enabled)
