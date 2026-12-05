@@ -8,25 +8,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Custom icons reached other devices without their image (client)** — an
-  entry's custom icon (an image or a downloaded favicon) is stored as a
-  reference on the entry and an image in the database's `<Meta><CustomIcons>`.
-  Only the reference was synced. On the other devices the entry pointed at an
-  icon that did not exist and showed a blank icon, and opening and closing it
-  in KeePassXC reset it to the default, a change that was then pushed back and
-  lost the icon on every device. Reported in
-  [#5](https://gitlab.com/Star95/keepass-deltasync/-/issues/5).
-
-  The image now travels inside the encrypted entry (and group) it belongs to,
-  and on pull it is written into the database before the entries are merged;
-  KeePassXC adds an icon it is missing even when the entry itself is
-  unchanged. The server is not involved and older clients ignore the new
-  field. Entries already on the server have no image, so the first push after
-  updating sends every entry and group with a custom icon once more, with its
-  image, and records `icons_synced` so it never happens again. Entries whose
-  icon was already reset to the default stay that way; set the icon again on
-  any device.
-
 - **Custom icon images on Android (Android)** — the same fix in the app: it
   sends the image with an entry or group that has a custom icon, and adds an
   icon it receives to the database's Meta when the database lacks it, without
@@ -211,6 +192,34 @@ project adheres to [Semantic Versioning](https://semver.org/).
   was hard to read against the near-black dark-theme background, affecting
   links, switches and buttons. A `values-night` override lightens it to
   `#A8C7FF`.
+
+## [client/v1.10.4] — 2026-12-05
+
+### Fixed
+
+- **Custom icons reached other devices without their image (client)** — an
+  entry's custom icon (an image or a downloaded favicon) is stored as a
+  reference on the entry and an image in the database's `<Meta><CustomIcons>`.
+  Only the reference was synced. On the other devices the entry pointed at an
+  icon that did not exist and showed a blank icon, and opening and closing it
+  in KeePassXC reset it to the default, a change that was then pushed back and
+  lost the icon on every device. Reported in
+  [#5](https://gitlab.com/Star95/keepass-deltasync/-/issues/5).
+
+  The image now travels inside the encrypted entry (and group) it belongs to,
+  and on pull it is written into the database before the entries are merged;
+  KeePassXC adds an icon it is missing even when the entry itself is
+  unchanged. The server is not involved and older clients ignore the new
+  field. Entries already on the server have no image, so the first push after
+  updating sends every entry and group with a custom icon once more, with its
+  image, and records `icons_synced` so it never happens again. Entries whose
+  icon was already reset to the default stay that way; set the icon again on
+  any device.
+
+## [gui/v0.3.11] — 2026-12-05
+
+No changes to the GUI itself. The Windows installer now bundles command-line
+client 1.10.4 (see above).
 
 ## [client/v1.10.3] — 2026-11-13
 
