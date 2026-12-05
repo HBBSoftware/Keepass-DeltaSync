@@ -42,7 +42,7 @@ const sampleInnerXMLFragment = `<UUID>AAECAwQFBgcICQoLDA0ODw==</UUID>` +
 	`<String><Key>Password</Key><Value Protected="True">secret</Value></String>`
 
 func TestEncodeFragmentToBlob_ProducesCanonical(t *testing.T) {
-	blob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment))
+	blob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment), nil)
 	if err != nil {
 		t.Fatalf("encodeFragmentToBlob: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestEncodeFragmentToBlob_ProducesCanonical(t *testing.T) {
 func TestEncodeFragmentToBlob_BadFragmentErrors(t *testing.T) {
 	// FromInnerXML fejler på et fragment uden UUID — vi skal se en wrapped
 	// fejl der nævner entry-UUID for debugability.
-	_, err := encodeFragmentToBlob(testEntryKey, "bad-uuid", "", []byte("<NoUUIDHere/>"))
+	_, err := encodeFragmentToBlob(testEntryKey, "bad-uuid", "", []byte("<NoUUIDHere/>"), nil)
 	if err == nil {
 		t.Fatal("expected error for fragment without parseable UUID")
 	}
@@ -72,7 +72,7 @@ func TestEncodeFragmentToBlob_BadFragmentErrors(t *testing.T) {
 
 func TestDecryptToFragment_CanonicalPath(t *testing.T) {
 	// Byg en canonical-blob via samme path som push'en bruger.
-	blob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment))
+	blob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment), nil)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestDecryptToFragment_CanonicalPath(t *testing.T) {
 	// stien skal sætte den interne LastModificationTime til denne værdi.
 	serverMtime := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
 
-	fragment, err := decryptToFragment(testEntryKey, blob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
+	fragment, _, err := decryptToFragment(testEntryKey, blob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
 	if err != nil {
 		t.Fatalf("decryptToFragment: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestDecryptToFragment_LegacyPath(t *testing.T) {
 
 	serverMtime := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
 
-	fragment, err := decryptToFragment(testEntryKey, legacyBlob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
+	fragment, _, err := decryptToFragment(testEntryKey, legacyBlob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
 	if err != nil {
 		t.Fatalf("decryptToFragment: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestDecryptToFragment_UnknownFormatErrors(t *testing.T) {
 		t.Fatalf("encrypt: %v", err)
 	}
 
-	_, err = decryptToFragment(testEntryKey, blob, "test-uuid", time.Now())
+	_, _, err = decryptToFragment(testEntryKey, blob, "test-uuid", time.Now())
 	if err == nil {
 		t.Fatal("expected error for unknown format byte")
 	}
@@ -151,13 +151,13 @@ func TestDecryptToFragment_UnknownFormatErrors(t *testing.T) {
 
 func TestDecryptToFragment_WrongKeyErrors(t *testing.T) {
 	// Krypter med én nøgle, dekrypter med en anden — skal fejle på AEAD's MAC.
-	blob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment))
+	blob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment), nil)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
 
 	wrongKey := bytes.Repeat([]byte{0x99}, 32)
-	_, err = decryptToFragment(wrongKey, blob, "test-uuid", time.Now())
+	_, _, err = decryptToFragment(wrongKey, blob, "test-uuid", time.Now())
 	if err == nil {
 		t.Fatal("expected error decrypting with wrong key")
 	}
@@ -171,26 +171,26 @@ func TestDecryptToFragment_WrongKeyErrors(t *testing.T) {
 // efter to round-trips skal indholdet være ækvivalent (Modified ændres
 // bevidst, men resten bevares).
 func TestPipelineRoundTrip(t *testing.T) {
-	pushBlob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment))
+	pushBlob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", []byte(sampleInnerXMLFragment), nil)
 	if err != nil {
 		t.Fatalf("push: %v", err)
 	}
 
 	serverMtime := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
-	pullFragment, err := decryptToFragment(testEntryKey, pushBlob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
+	pullFragment, _, err := decryptToFragment(testEntryKey, pushBlob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
 	if err != nil {
 		t.Fatalf("pull: %v", err)
 	}
 
 	// Re-push den pullede fragment.
-	rePushBlob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", pullFragment)
+	rePushBlob, err := encodeFragmentToBlob(testEntryKey, "00010203-0405-0607-0809-0a0b0c0d0e0f", "", pullFragment, nil)
 	if err != nil {
 		t.Fatalf("re-push: %v", err)
 	}
 
 	// Pull igen med samme mtime — verificer struct-equality af de to
 	// canonical entries.
-	rePullFragment, err := decryptToFragment(testEntryKey, rePushBlob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
+	rePullFragment, _, err := decryptToFragment(testEntryKey, rePushBlob, "00010203-0405-0607-0809-0a0b0c0d0e0f", serverMtime)
 	if err != nil {
 		t.Fatalf("re-pull: %v", err)
 	}

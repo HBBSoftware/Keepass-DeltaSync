@@ -107,7 +107,7 @@ func TestServerPlacementReport(t *testing.T) {
 			groupParent[c.UUID] = g.ParentUUID
 			continue
 		}
-		frag, parent, ferr := decryptToFragmentWithParent(entryKey, blob, c.UUID, modAt)
+		frag, parent, _, ferr := decryptToFragmentWithParent(entryKey, blob, c.UUID, modAt)
 		if ferr != nil {
 			t.Fatalf("entry %s: %v", c.UUID, ferr)
 		}
@@ -279,7 +279,7 @@ func TestPendingGroupDeletions(t *testing.T) {
 			}
 			continue
 		}
-		if _, parent, ferr := decryptToFragmentWithParent(entryKey, blob, c.UUID, modAt); ferr == nil && parent != "" {
+		if _, parent, _, ferr := decryptToFragmentWithParent(entryKey, blob, c.UUID, modAt); ferr == nil && parent != "" {
 			entryCount[parent]++
 		}
 	}

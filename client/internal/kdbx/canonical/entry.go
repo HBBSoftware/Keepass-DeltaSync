@@ -56,6 +56,13 @@ type Entry struct {
 	// Tomt hvis ikke sat. Standard 8-4-4-4-12 hex-format.
 	CustomIconUUID string `json:"custom_icon_uuid,omitempty"`
 
+	// CustomIcon er selve billedet bag CustomIconUUID. Det bor i databasens
+	// <Meta><CustomIcons>, ikke på entry'en, så uden dette felt nåede kun
+	// referencen frem, og KeePassXC nulstillede ikonet på den anden enhed
+	// (#5). Sendes med hver gang entry'en sendes; nil hvis ingen custom ikon
+	// eller billedet ikke fandtes lokalt. Ældre klienter ignorerer feltet.
+	CustomIcon *CustomIcon `json:"custom_icon,omitempty"`
+
 	// Farver er hex-strings ("#RRGGBB") eller tomme.
 	ForegroundColor string `json:"foreground_color,omitempty"`
 	BackgroundColor string `json:"background_color,omitempty"`
@@ -123,6 +130,9 @@ type Group struct {
 	IconID         int    `json:"icon_id"`
 	CustomIconUUID string `json:"custom_icon_uuid,omitempty"`
 
+	// CustomIcon er billedet bag CustomIconUUID; se Entry.CustomIcon.
+	CustomIcon *CustomIcon `json:"custom_icon,omitempty"`
+
 	Times Times `json:"times"`
 }
 
@@ -180,5 +190,15 @@ type AutoTypeAssociation struct {
 // LastModificationTime pr. item.
 type CustomDataItem struct {
 	V        string     `json:"v"`
+	Modified *time.Time `json:"modified,omitempty"`
+}
+
+// CustomIcon er et brugerdefineret ikon fra KDBX' <Meta><CustomIcons>:
+// billedet (typisk PNG, ofte et hentet favicon på få kilobyte), dets navn og
+// hvornår det sidst blev ændret. UUID'en står på den entry/gruppe der bærer
+// det (CustomIconUUID), så den gentages ikke her.
+type CustomIcon struct {
+	Data     []byte     `json:"data"`
+	Name     string     `json:"name,omitempty"`
 	Modified *time.Time `json:"modified,omitempty"`
 }

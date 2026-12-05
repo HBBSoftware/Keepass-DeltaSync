@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -346,7 +347,7 @@ func (e *runEnv) pullChanges() (newSeq int64, merged, deletionCount int, err err
 			groups = append(groups, g)
 			continue
 		}
-		fragment, parent, derr := decryptToFragmentWithParent(e.entryKey, blob, c.UUID, modAt)
+		fragment, parent, icon, derr := decryptToFragmentWithParent(e.entryKey, blob, c.UUID, modAt)
 		if derr != nil {
 			return 0, 0, 0, derr
 		}
@@ -355,6 +356,7 @@ func (e *runEnv) pullChanges() (newSeq int64, merged, deletionCount int, err err
 			Fragment:    fragment,
 			ModifiedAt:  modAt,
 			ParentGroup: parent,
+			Icon:        icon,
 		})
 	}
 	e.progressf("Decrypted %d entries, %d groups (+ %d tombstones).\n", len(entries), len(groups), len(deletions))
@@ -500,6 +502,7 @@ func mergeGroupTree(local []kdbx.Group, delta []kdbx.StagingGroup, deletions []k
 			Name:            g.Name,
 			Notes:           g.Notes,
 			IconID:          g.IconID,
+			CustomIconUUID:  g.CustomIconUUID,
 			CreatedAt:       g.CreatedAt,
 			ModifiedAt:      g.ModifiedAt,
 			LocationChanged: g.LocationChanged,
@@ -586,16 +589,39 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 		e.progressf("Found %d groups + %d entries + %d tombstones; checking per-object tracking...\n", len(groups), len(entries), len(deletions))
 	}
 
+	// Engangs-gensendelse af alt med et custom ikon (#5): før 1.10.4 nåede
+	// kun referencen serveren, så andre enheder fik aldrig billedet til de
+	// entries der ikke er ændret siden. Uændret mtime — serveren tager imod
+	// en ny version uanset, og pull ser bare samme tidspunkt igen.
+	backfillIcons := !e.db.IconsSynced
+	if backfillIcons {
+		n := 0
+		for _, g := range groups {
+			if iconFor(g.CustomIconUUID, exp.Icons) != nil {
+				n++
+			}
+		}
+		for _, en := range entries {
+			if entryHasIcon(en.Fragment, exp.Icons) {
+				n++
+			}
+		}
+		if n > 0 {
+			e.progressf("Sending %d entries and groups again with their custom icon images (one-time).\n", n)
+		}
+	}
+
 	// Grupper først, så parent-grupper findes på serveren før entries der
 	// peger på dem (selv om desktop-pull rebuilder hele træet på én gang).
 	for _, g := range groups {
 		// Som for entries: en flytning af gruppen bumper LocationChanged,
 		// ikke ModifiedAt — brug den seneste som push-trigger.
 		gTrigger := laterTime(g.ModifiedAt, g.LocationChanged)
-		if !force && !shouldPush(e.db.EntryStates, g.UUID, gTrigger) {
+		resend := backfillIcons && iconFor(g.CustomIconUUID, exp.Icons) != nil
+		if !force && !resend && !shouldPush(e.db.EntryStates, g.UUID, gTrigger) {
 			continue
 		}
-		blob, gerr := encodeGroupToBlob(e.entryKey, g)
+		blob, gerr := encodeGroupToBlob(e.entryKey, g, exp.Icons)
 		if gerr != nil {
 			return pushed, deleted, maxSeq, gerr
 		}
@@ -655,10 +681,11 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 		// Flyt-detektion: en flytning mellem grupper bumper LocationChanged,
 		// ikke nødvendigvis ModifiedAt — brug den seneste som push-trigger.
 		trigger := laterTime(en.ModifiedAt, en.LocationChanged)
-		if !force && !shouldPush(e.db.EntryStates, en.UUID, trigger) {
+		resend := backfillIcons && entryHasIcon(en.Fragment, exp.Icons)
+		if !force && !resend && !shouldPush(e.db.EntryStates, en.UUID, trigger) {
 			continue
 		}
-		blob, eerr := encodeFragmentToBlob(e.entryKey, en.UUID, en.ParentGroupUUID, en.Fragment)
+		blob, eerr := encodeFragmentToBlob(e.entryKey, en.UUID, en.ParentGroupUUID, en.Fragment, exp.Icons)
 		if eerr != nil {
 			return pushed, deleted, maxSeq, eerr
 		}
@@ -688,7 +715,21 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 		deleted++
 	}
 
+	e.db.IconsSynced = true
 	return pushed, deleted, maxSeq, nil
+}
+
+// entryHasIcon fortæller om en entry har et custom ikon hvis billede findes
+// lokalt — dvs. om en gensendelse vil have noget nyt at give videre.
+func entryHasIcon(fragment []byte, icons map[string]kdbx.CustomIcon) bool {
+	if len(icons) == 0 || !bytes.Contains(fragment, []byte("<CustomIconUUID>")) {
+		return false
+	}
+	ce, err := canonical.FromInnerXML(fragment)
+	if err != nil {
+		return false
+	}
+	return iconFor(ce.CustomIconUUID, icons) != nil
 }
 
 // shouldPush returnerer true hvis entry'en skal pushes til serveren — dvs.
@@ -713,13 +754,14 @@ func shouldPush(states map[string]string, uuid string, currentMtime time.Time) b
 // til canonical.Entry, marshaller til JSON med format-byte-prefix, og krypterer
 // resultatet. Fejlmeddelelser inkluderer entry-UUID for at gøre push-fejl
 // debugbare.
-func encodeFragmentToBlob(entryKey []byte, uuid, parentGroup string, fragment []byte) ([]byte, error) {
+func encodeFragmentToBlob(entryKey []byte, uuid, parentGroup string, fragment []byte, icons map[string]kdbx.CustomIcon) ([]byte, error) {
 	ce, err := canonical.FromInnerXML(fragment)
 	if err != nil {
 		return nil, fmt.Errorf("entry %s: parse fragment: %w", uuid, err)
 	}
 	// v4: bær entry'ens gruppe-placering med i blob'en (tom = Root-sentinel).
 	ce.ParentGroup = parentGroup
+	ce.CustomIcon = iconFor(ce.CustomIconUUID, icons)
 	plaintext, err := canonical.EncodeCanonical(ce)
 	if err != nil {
 		return nil, fmt.Errorf("entry %s: encode canonical: %w", uuid, err)
@@ -733,13 +775,15 @@ func encodeFragmentToBlob(entryKey []byte, uuid, parentGroup string, fragment []
 
 // encodeGroupToBlob konverterer en kdbx.Group til en krypteret canonical
 // group-blob (envelope 0x02) klar til PUT /groups (v4 group-sync).
-func encodeGroupToBlob(entryKey []byte, g kdbx.Group) ([]byte, error) {
+func encodeGroupToBlob(entryKey []byte, g kdbx.Group, icons map[string]kdbx.CustomIcon) ([]byte, error) {
 	cg := &canonical.Group{
-		UUID:        g.UUID,
-		Name:        g.Name,
-		Notes:       g.Notes,
-		ParentGroup: g.ParentUUID,
-		IconID:      g.IconID,
+		UUID:           g.UUID,
+		Name:           g.Name,
+		Notes:          g.Notes,
+		ParentGroup:    g.ParentUUID,
+		IconID:         g.IconID,
+		CustomIconUUID: g.CustomIconUUID,
+		CustomIcon:     iconFor(g.CustomIconUUID, icons),
 		Times: canonical.Times{
 			Created:         g.CreatedAt,
 			Modified:        g.ModifiedAt,
@@ -786,42 +830,74 @@ func sortedStrings(set map[string]bool) []string {
 // interne LastModificationTime til denne værdi så keepassxc-cli's merge picker
 // den rigtige version (server's mtime stiger ved restore selv om indholdet er
 // gammelt; uden override ville merge afvise det).
-func decryptToFragment(entryKey, blob []byte, uuid string, modAt time.Time) ([]byte, error) {
-	fragment, _, err := decryptToFragmentWithParent(entryKey, blob, uuid, modAt)
-	return fragment, err
+func decryptToFragment(entryKey, blob []byte, uuid string, modAt time.Time) ([]byte, *kdbx.CustomIcon, error) {
+	fragment, _, icon, err := decryptToFragmentWithParent(entryKey, blob, uuid, modAt)
+	return fragment, icon, err
 }
 
 // decryptToFragmentWithParent er som decryptToFragment, men returnerer også
 // entry'ens parent_group ("" for legacy-blobs eller Root) til v4 staging-
 // rebuild.
-func decryptToFragmentWithParent(entryKey, blob []byte, uuid string, modAt time.Time) ([]byte, string, error) {
+func decryptToFragmentWithParent(entryKey, blob []byte, uuid string, modAt time.Time) ([]byte, string, *kdbx.CustomIcon, error) {
 	plaintext, err := crypto.DecryptBlob(entryKey, blob)
 	if err != nil {
-		return nil, "", fmt.Errorf("entry %s: decrypt failed — wrong masterpassword? %w", uuid, err)
+		return nil, "", nil, fmt.Errorf("entry %s: decrypt failed — wrong masterpassword? %w", uuid, err)
 	}
 
 	switch canonical.DetectFormat(plaintext) {
 	case canonical.FormatCanonical:
 		ce, err := canonical.DecodeCanonical(plaintext)
 		if err != nil {
-			return nil, "", fmt.Errorf("entry %s: decode canonical: %w", uuid, err)
+			return nil, "", nil, fmt.Errorf("entry %s: decode canonical: %w", uuid, err)
 		}
 		ce.Times.Modified = modAt
 		fragment, err := canonical.ToInnerXML(ce)
 		if err != nil {
-			return nil, "", fmt.Errorf("entry %s: emit innerxml: %w", uuid, err)
+			return nil, "", nil, fmt.Errorf("entry %s: emit innerxml: %w", uuid, err)
 		}
-		return fragment, ce.ParentGroup, nil
+		return fragment, ce.ParentGroup, stagingIcon(ce.CustomIconUUID, ce.CustomIcon), nil
 
 	case canonical.FormatLegacyXML:
-		return rewriteLastModificationTime(plaintext, modAt), "", nil
+		return rewriteLastModificationTime(plaintext, modAt), "", nil, nil
 
 	default:
 		if len(plaintext) == 0 {
-			return nil, "", fmt.Errorf("entry %s: empty plaintext after decrypt", uuid)
+			return nil, "", nil, fmt.Errorf("entry %s: empty plaintext after decrypt", uuid)
 		}
-		return nil, "", fmt.Errorf("entry %s: unrecognized blob format byte 0x%02x", uuid, plaintext[0])
+		return nil, "", nil, fmt.Errorf("entry %s: unrecognized blob format byte 0x%02x", uuid, plaintext[0])
 	}
+}
+
+// iconFor slår billedet bag en CustomIconUUID op i den lokale eksport, til
+// push. nil hvis entry'en ikke har et custom ikon, eller billedet mangler
+// lokalt — så sendes referencen alene, som før.
+func iconFor(uuid string, icons map[string]kdbx.CustomIcon) *canonical.CustomIcon {
+	if uuid == "" {
+		return nil
+	}
+	ic, ok := icons[uuid]
+	if !ok || len(ic.Data) == 0 {
+		return nil
+	}
+	out := &canonical.CustomIcon{Data: ic.Data, Name: ic.Name}
+	if !ic.Modified.IsZero() {
+		m := ic.Modified.UTC()
+		out.Modified = &m
+	}
+	return out
+}
+
+// stagingIcon er iconFor's modstykke ved pull: billedet fra blob'en, klar
+// til staging-databasens <Meta><CustomIcons>.
+func stagingIcon(uuid string, ic *canonical.CustomIcon) *kdbx.CustomIcon {
+	if uuid == "" || ic == nil || len(ic.Data) == 0 {
+		return nil
+	}
+	out := &kdbx.CustomIcon{UUID: uuid, Data: ic.Data, Name: ic.Name}
+	if ic.Modified != nil {
+		out.Modified = *ic.Modified
+	}
+	return out
 }
 
 // decryptToGroup dekrypterer en gruppe-blob (envelope 0x02) og mapper den til
@@ -844,6 +920,8 @@ func decryptToGroup(entryKey, blob []byte, uuid string, modAt time.Time) (kdbx.S
 		Name:            cg.Name,
 		Notes:           cg.Notes,
 		IconID:          cg.IconID,
+		CustomIconUUID:  cg.CustomIconUUID,
+		Icon:            stagingIcon(cg.CustomIconUUID, cg.CustomIcon),
 		CreatedAt:       cg.Times.Created,
 		ModifiedAt:      cg.Times.Modified,
 		LocationChanged: cg.Times.LocationChanged,

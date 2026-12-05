@@ -237,7 +237,7 @@ func decryptChangesForImport(changes *api.ChangesResponse, entryKey []byte) ([]k
 			deletions = append(deletions, kdbx.StagingDeletion{UUID: c.UUID, DeletedAt: modAt})
 			continue
 		}
-		fragment, err := decryptToFragment(entryKey, blob, c.UUID, modAt)
+		fragment, icon, err := decryptToFragment(entryKey, blob, c.UUID, modAt)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -245,6 +245,7 @@ func decryptChangesForImport(changes *api.ChangesResponse, entryKey []byte) ([]k
 			UUID:       c.UUID,
 			Fragment:   fragment,
 			ModifiedAt: modAt,
+			Icon:       icon,
 		})
 	}
 	return entries, deletions, entryStates, nil

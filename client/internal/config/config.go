@@ -156,6 +156,13 @@ type Database struct {
 	// når en blob fra serveren lader sig dekryptere.
 	Role     string `toml:"role,omitempty"`
 	KeyCheck string `toml:"key_check,omitempty"`
+
+	// IconsSynced er sat når denne enhed én gang har gensendt alle entries og
+	// grupper med et custom ikon, nu med billedet. Klienter før 1.10.4 sendte
+	// kun referencen (#5), så de entries der allerede lå på serveren, havde
+	// intet billede at give videre. Gensendelsen sker ved første push efter
+	// opdateringen og aldrig igen.
+	IconsSynced bool `toml:"icons_synced,omitempty"`
 }
 
 // LocalOnly rapporterer om databasen kun er registreret lokalt — altså at der

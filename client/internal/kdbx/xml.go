@@ -64,6 +64,7 @@ type Group struct {
 	Name            string
 	Notes           string
 	IconID          int
+	CustomIconUUID  string // standard hex-format, "" hvis ingen
 	CreatedAt       time.Time
 	ModifiedAt      time.Time
 	LocationChanged time.Time
@@ -132,6 +133,19 @@ type Export struct {
 	// til at udløse sikkerhedsspærren mod masse-sletning. Se
 	// refuseGroupDeletion i cmd/keepass-deltasync/syncop.go.
 	TrashedGroups []string
+
+	// Icons er databasens custom ikoner fra <Meta><CustomIcons>, efter
+	// standard hex-UUID. Push sender billedet med de entries og grupper der
+	// peger på det; uden det nåede kun referencen frem (#5).
+	Icons map[string]CustomIcon
+}
+
+// CustomIcon er ét brugerdefineret ikon. UUID er standard hex-format.
+type CustomIcon struct {
+	UUID     string
+	Data     []byte
+	Name     string
+	Modified time.Time
 }
 
 // ParseExportFull er [ParseExport] med papirkurvs-konteksten bevaret.
@@ -143,7 +157,24 @@ func ParseExportFull(xmlBytes []byte) (*Export, error) {
 
 	recycleBinUUID := activeRecycleBinUUID(doc.Meta)
 
-	exp := &Export{Deletions: make([]Deletion, 0, len(doc.Root.DeletedObjects.Objects))}
+	exp := &Export{
+		Deletions: make([]Deletion, 0, len(doc.Root.DeletedObjects.Objects)),
+		Icons:     make(map[string]CustomIcon, len(doc.Meta.CustomIcons)),
+	}
+	// Et ikon der ikke kan læses springes over frem for at fælde hele
+	// eksporten: værst tænkelige følge er at netop det ikon ikke synkes.
+	for _, ic := range doc.Meta.CustomIcons {
+		uuid, err := decodeUUID(strings.TrimSpace(ic.UUID))
+		if err != nil {
+			continue
+		}
+		data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(ic.Data))
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		exp.Icons[uuid] = CustomIcon{UUID: uuid, Data: data, Name: ic.Name,
+			Modified: parseKdbxTimeOrZero(ic.LastModificationTime)}
+	}
 	if err := collectTree(&doc.Root.Group, recycleBinUUID, true, false, exp); err != nil {
 		return nil, err
 	}
@@ -285,12 +316,19 @@ func buildGroup(g *group, parentRef string) (Group, error) {
 			icon = n
 		}
 	}
+	customIcon := ""
+	if s := strings.TrimSpace(g.CustomIconUUID); s != "" && s != nullKdbxUUID {
+		if u, cerr := decodeUUID(s); cerr == nil {
+			customIcon = u
+		}
+	}
 	return Group{
 		UUID:            uuid,
 		ParentUUID:      parentRef,
 		Name:            g.Name,
 		Notes:           g.Notes,
 		IconID:          icon,
+		CustomIconUUID:  customIcon,
 		CreatedAt:       parseKdbxTimeOrZero(g.Times.CreationTime),
 		ModifiedAt:      parseKdbxTimeOrZero(g.Times.LastModificationTime),
 		LocationChanged: parseKdbxTimeOrZero(g.Times.LocationChanged),
@@ -382,8 +420,16 @@ type kdbxFile struct {
 }
 
 type meta struct {
-	RecycleBinEnabled string `xml:"RecycleBinEnabled"` // "True"/"False"
-	RecycleBinUUID    string `xml:"RecycleBinUUID"`    // base64-encoded 16-byte UUID, nullKdbxUUID hvis ikke materialiseret
+	RecycleBinEnabled string    `xml:"RecycleBinEnabled"` // "True"/"False"
+	RecycleBinUUID    string    `xml:"RecycleBinUUID"`    // base64-encoded 16-byte UUID, nullKdbxUUID hvis ikke materialiseret
+	CustomIcons       []xmlIcon `xml:"CustomIcons>Icon"`
+}
+
+type xmlIcon struct {
+	UUID                 string `xml:"UUID"`
+	Data                 string `xml:"Data"` // base64
+	Name                 string `xml:"Name"`
+	LastModificationTime string `xml:"LastModificationTime"`
 }
 
 type root struct {
@@ -396,7 +442,9 @@ type group struct {
 	Name    string     `xml:"Name"`
 	Notes   string     `xml:"Notes"`
 	IconID  string     `xml:"IconID"`
-	Times   groupTimes `xml:"Times"`
+	// CustomIconUUID er base64 som i KDBX; tom eller null-UUID hvis ingen.
+	CustomIconUUID string     `xml:"CustomIconUUID"`
+	Times          groupTimes `xml:"Times"`
 	// EnableSearching er "True", "False", "null" eller tom (fraværende).
 	EnableSearching string  `xml:"EnableSearching"`
 	Entries         []entry `xml:"Entry"`

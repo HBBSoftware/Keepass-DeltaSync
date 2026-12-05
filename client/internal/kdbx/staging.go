@@ -25,6 +25,12 @@ type StagingEntry struct {
 	// ParentGroup er standard-UUID på gruppen entry'en skal placeres i, "" =
 	// Root (sentinel). Bruges kun af BuildStagingXMLWithGroups (v4 group-sync).
 	ParentGroup string
+
+	// Icon er billedet bag entry'ens CustomIconUUID, hvis blob'en havde det.
+	// Det skrives i staging-databasens <Meta><CustomIcons>, og keepassxc-cli's
+	// merge kopierer et ikon target mangler — også når entry'en selv er
+	// uændret (afprøvet med 2.8.0).
+	Icon *CustomIcon
 }
 
 // StagingGroup er én gruppe der skal genopbygges i staging-databasens
@@ -36,6 +42,8 @@ type StagingGroup struct {
 	Name            string
 	Notes           string
 	IconID          int
+	CustomIconUUID  string      // standard hex-format, "" hvis ingen
+	Icon            *CustomIcon // billedet bag CustomIconUUID, hvis kendt
 	CreatedAt       time.Time
 	ModifiedAt      time.Time
 	LocationChanged time.Time
@@ -81,9 +89,9 @@ func BuildStagingXML(entries []StagingEntry, deletions []StagingDeletion, groupU
 	var buf bytes.Buffer
 	buf.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n")
 	buf.WriteString("<KeePassFile>\n")
-	buf.WriteString("  <Meta>\n")
-	buf.WriteString("    <Generator>keepass-deltasync-client</Generator>\n")
-	buf.WriteString("  </Meta>\n")
+	if err := writeMeta(&buf, entries, nil); err != nil {
+		return nil, err
+	}
 	buf.WriteString("  <Root>\n")
 	buf.WriteString("    <Group>\n")
 	buf.WriteString("      <UUID>" + groupUUID + "</UUID>\n")
@@ -177,12 +185,14 @@ func BuildStagingXMLWithGroups(entries []StagingEntry, groups []StagingGroup, de
 	var buf bytes.Buffer
 	buf.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n")
 	buf.WriteString("<KeePassFile>\n")
-	buf.WriteString("  <Meta>\n    <Generator>keepass-deltasync-client</Generator>\n  </Meta>\n")
+	if err := writeMeta(&buf, entries, groups); err != nil {
+		return nil, err
+	}
 	buf.WriteString("  <Root>\n")
 	// Root-gruppen matcher target's Root-UUID, så børn merges ind i Root.
 	buf.WriteString("    <Group>\n")
 	buf.WriteString("      <UUID>" + rootUUID + "</UUID>\n")
-	writeGroupHeader(&buf, "      ", "Root", "", 49, time.Time{}, time.Time{}, time.Time{}, now, nil)
+	writeGroupHeader(&buf, "      ", "Root", "", 49, "", time.Time{}, time.Time{}, time.Time{}, now, nil)
 	visited := make(map[string]bool)
 	if err := writeGroupChildren(&buf, "", "      ", childGroups, entriesByParent, visited, now); err != nil {
 		return nil, err
@@ -227,7 +237,7 @@ func writeGroupChildren(buf *bytes.Buffer, parentRef, indent string, childGroups
 		}
 		buf.WriteString(indent + "<Group>\n")
 		buf.WriteString(indent + "  <UUID>" + b64 + "</UUID>\n")
-		writeGroupHeader(buf, indent+"  ", g.Name, g.Notes, g.IconID, g.CreatedAt, g.ModifiedAt, g.LocationChanged, now, g.EnableSearching)
+		writeGroupHeader(buf, indent+"  ", g.Name, g.Notes, g.IconID, g.CustomIconUUID, g.CreatedAt, g.ModifiedAt, g.LocationChanged, now, g.EnableSearching)
 		if err := writeGroupChildren(buf, g.UUID, indent+"  ", childGroups, entriesByParent, visited, now); err != nil {
 			return err
 		}
@@ -238,12 +248,17 @@ func writeGroupChildren(buf *bytes.Buffer, parentRef, indent string, childGroups
 
 // writeGroupHeader skriver en gruppes felter fra <Name> til <LastTopVisibleEntry>
 // (UUID skrives af caller). Tidsstempler defaulter til now ved zero-time.
-func writeGroupHeader(buf *bytes.Buffer, indent, name, notes string, iconID int, created, modified, locationChanged time.Time, now string, enableSearching *bool) {
+func writeGroupHeader(buf *bytes.Buffer, indent, name, notes string, iconID int, customIconUUID string, created, modified, locationChanged time.Time, now string, enableSearching *bool) {
 	buf.WriteString(indent + "<Name>" + xmlEscape(name) + "</Name>\n")
 	if notes != "" {
 		buf.WriteString(indent + "<Notes>" + xmlEscape(notes) + "</Notes>\n")
 	}
 	buf.WriteString(indent + "<IconID>" + strconv.Itoa(iconID) + "</IconID>\n")
+	if customIconUUID != "" {
+		if b64, err := uuidHexToBase64(customIconUUID); err == nil {
+			buf.WriteString(indent + "<CustomIconUUID>" + b64 + "</CustomIconUUID>\n")
+		}
+	}
 	buf.WriteString(indent + "<Times>\n")
 	buf.WriteString(indent + "  <CreationTime>" + isoOrNow(created, now) + "</CreationTime>\n")
 	buf.WriteString(indent + "  <LastModificationTime>" + isoOrNow(modified, now) + "</LastModificationTime>\n")
@@ -258,6 +273,52 @@ func writeGroupHeader(buf *bytes.Buffer, indent, name, notes string, iconID int,
 	buf.WriteString(indent + "<EnableAutoType>null</EnableAutoType>\n")
 	buf.WriteString(indent + "<EnableSearching>" + tristate(enableSearching) + "</EnableSearching>\n")
 	buf.WriteString(indent + "<LastTopVisibleEntry>AAAAAAAAAAAAAAAAAAAAAA==</LastTopVisibleEntry>\n")
+}
+
+// writeMeta skriver staging-databasens <Meta>: generatoren og de custom
+// ikoner som de hentede entries og grupper bærer med sig. Hvert ikon skrives
+// én gang, også når flere peger på det.
+func writeMeta(buf *bytes.Buffer, entries []StagingEntry, groups []StagingGroup) error {
+	icons := make(map[string]*CustomIcon)
+	var order []string
+	add := func(ic *CustomIcon) {
+		if ic == nil || ic.UUID == "" || len(ic.Data) == 0 || icons[ic.UUID] != nil {
+			return
+		}
+		icons[ic.UUID] = ic
+		order = append(order, ic.UUID)
+	}
+	for _, e := range entries {
+		add(e.Icon)
+	}
+	for _, g := range groups {
+		add(g.Icon)
+	}
+	buf.WriteString("  <Meta>\n")
+	buf.WriteString("    <Generator>keepass-deltasync-client</Generator>\n")
+	if len(order) > 0 {
+		buf.WriteString("    <CustomIcons>\n")
+		for _, id := range order {
+			ic := icons[id]
+			b64, err := uuidHexToBase64(ic.UUID)
+			if err != nil {
+				return fmt.Errorf("encode icon uuid %s: %w", ic.UUID, err)
+			}
+			buf.WriteString("      <Icon>\n")
+			buf.WriteString("        <UUID>" + b64 + "</UUID>\n")
+			buf.WriteString("        <Data>" + base64.StdEncoding.EncodeToString(ic.Data) + "</Data>\n")
+			if ic.Name != "" {
+				buf.WriteString("        <Name>" + xmlEscape(ic.Name) + "</Name>\n")
+			}
+			if !ic.Modified.IsZero() {
+				buf.WriteString("        <LastModificationTime>" + ic.Modified.UTC().Format("2006-01-02T15:04:05Z") + "</LastModificationTime>\n")
+			}
+			buf.WriteString("      </Icon>\n")
+		}
+		buf.WriteString("    </CustomIcons>\n")
+	}
+	buf.WriteString("  </Meta>\n")
+	return nil
 }
 
 // tristate serialiserer KDBX' per-gruppe tri-state-boolean: nil betyder
