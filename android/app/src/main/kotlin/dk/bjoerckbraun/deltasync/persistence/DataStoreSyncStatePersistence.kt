@@ -44,6 +44,7 @@ class DataStoreSyncStatePersistence(private val context: Context) : SyncStatePer
             SyncStatePersistence.Persisted(
                 lastSeq = payload.lastSeq,
                 syncedAt = payload.syncedAt.mapValues { Instant.parse(it.value) },
+                pullSchema = payload.pullSchema,
             )
         }.getOrElse {
             // Korrupt eller skema-drift — drop og start forfra. Med lastSeq=0
@@ -58,6 +59,7 @@ class DataStoreSyncStatePersistence(private val context: Context) : SyncStatePer
         val payload = PersistedPayload(
             lastSeq = persisted.lastSeq,
             syncedAt = persisted.syncedAt.mapValues { it.value.toString() },
+            pullSchema = persisted.pullSchema,
         )
         context.syncStateDataStore.edit { prefs ->
             prefs[key] = json.encodeToString(PersistedPayload.serializer(), payload)
@@ -69,5 +71,7 @@ class DataStoreSyncStatePersistence(private val context: Context) : SyncStatePer
     private data class PersistedPayload(
         val lastSeq: Long,
         val syncedAt: Map<String, String>,
+        // Default 0: state gemt af en app før feltet fandtes → ét fuldt pull.
+        val pullSchema: Int = 0,
     )
 }

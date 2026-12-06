@@ -109,6 +109,24 @@ class SynchronizerTest {
     }
 
     @Test
+    fun `state saved by an older app pulls everything once, then resumes from lastSeq`() {
+        val kdbxPath = createEmptyKdbx()
+        // Gemt af en app før pullSchema fandtes (#7).
+        persistence.save(dbId, SyncStatePersistence.Persisted(lastSeq = 40))
+
+        server.enqueue(jsonResponse("""{"current_seq":42,"entries":[]}"""))
+        server.enqueue(jsonResponse("""{"current_seq":42,"entries":[]}"""))
+        val sync = Synchronizer(PathKdbxFile(kdbxPath), credentials, api, crypto, persistence)
+
+        sync.sync(dbId)
+        assertTrue(server.takeRequest().path!!.contains("since=0"), "first sync must pull from 0")
+        assertEquals(SyncStatePersistence.CURRENT_PULL_SCHEMA, persistence.load(dbId).pullSchema)
+
+        sync.sync(dbId)
+        assertTrue(server.takeRequest().path!!.contains("since=42"), "second sync resumes from lastSeq")
+    }
+
+    @Test
     fun `pushes a local entry that the server doesn't have yet`() {
         val kdbxPath = createKdbxWithOneLocalEntry()
 

@@ -37,7 +37,22 @@ interface SyncStatePersistence {
     data class Persisted(
         val lastSeq: Long = 0,
         val syncedAt: Map<String, Instant> = emptyMap(),
+        /** Se [CURRENT_PULL_SCHEMA]. 0 = gemt af en version før feltet. */
+        val pullSchema: Int = 0,
     )
+
+    companion object {
+        /**
+         * Wire-formatets version set fra pull-siden. Entries pullet af en
+         * ældre app har nye felter smidt væk (fx custom ikonbilleder før
+         * 0.4.9), og lastSeq er rykket forbi dem, så de hentes aldrig igen.
+         * Er den gemte værdi lavere, pulles alt fra seq 0 én gang (#7).
+         * Samme tal som desktop-klientens currentPullSchema.
+         *
+         *   1: custom ikonbilleder og udløbsdato uden Expires
+         */
+        const val CURRENT_PULL_SCHEMA = 1
+    }
 }
 
 /**

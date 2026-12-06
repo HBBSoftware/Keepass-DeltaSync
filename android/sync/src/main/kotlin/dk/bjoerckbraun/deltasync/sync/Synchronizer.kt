@@ -56,7 +56,12 @@ class Synchronizer(
 
         // 3. Restore persistens
         val persisted = persistence.load(databaseId)
-        state.lastSeq = persisted.lastSeq
+        // Pullede en ældre app-version entries uden at kunne læse alle deres
+        // felter, hentes alt én gang til fra seq 0 (#7). Merge er
+        // last-write-wins på mtime, så uændrede entries bliver bare skrevet
+        // med serverens kopi; lokale ændringer der er nyere, beholdes.
+        val upgradePull = persisted.pullSchema < SyncStatePersistence.CURRENT_PULL_SCHEMA
+        state.lastSeq = if (upgradePull) 0 else persisted.lastSeq
         state.syncedAt.putAll(persisted.syncedAt)
 
         // 4. Kør sync-engine
@@ -77,6 +82,7 @@ class Synchronizer(
             SyncStatePersistence.Persisted(
                 lastSeq = state.lastSeq,
                 syncedAt = state.syncedAt.toMap(),
+                pullSchema = SyncStatePersistence.CURRENT_PULL_SCHEMA,
             ),
         )
 
