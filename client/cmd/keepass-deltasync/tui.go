@@ -216,6 +216,9 @@ func (t *tui) showDatabasesMenu() {
 	list.AddItem(t.m.miPull, t.m.miPullDesc, 'l', func() {
 		t.pickDatabaseThen(t.m.pkPull, back, func(name string) { t.runSelf("pull", name); back() })
 	})
+	list.AddItem(t.m.miPullFull, t.m.miPullFullDesc, 'a', func() {
+		t.pickDatabaseThen(t.m.pkPull, back, func(name string) { t.runSelf("pull", "--full", name); back() })
+	})
 	list.AddItem(t.m.miPush, t.m.miPushDesc, 'u', func() {
 		t.pickDatabaseThen(t.m.pkPush, back, func(name string) { t.runSelf("push", name); back() })
 	})

@@ -52,7 +52,17 @@ type runEnv struct {
 	// printes uanset. Daemon-loopet sætter quiet=true så hvert poll-tick
 	// ikke spammer logs på no-op-syncs.
 	quiet bool
+	// fullPull får næste pullChanges til at hente alt fra seq 0 i stedet for
+	// fra last_seq (`pull --full` / `sync --full`).
+	fullPull bool
 }
+
+// currentPullSchema er wire-formatets version set fra pull-siden. Hæves når
+// en klient begynder at læse et felt ældre klienter smed væk, så enheder der
+// pullede de entries med en gammel klient henter dem én gang til (#7).
+//
+//	1: custom ikonbilleder (1.10.4) og udløbsdato uden Expires (1.10.5)
+const currentPullSchema = 1
 
 // progressf skriver per-cycle progress til stderr, men no-op'er hvis quiet
 // er sat. Warnings og errors må ikke bruge denne — de skal printes uanset.
@@ -300,8 +310,29 @@ func (e *runEnv) cleanup() {
 // nye current_seq fra serveren samt antal entries og tombstones merget.
 // Caller'en gemmer config selv.
 func (e *runEnv) pullChanges() (newSeq int64, merged, deletionCount int, err error) {
-	e.progressf("Fetching changes since seq=%d...\n", e.db.LastSeq)
-	changes, err := e.client.GetChanges(e.ctx, e.cfg.Server.DeviceToken, e.db.RemoteID, e.db.LastSeq, true)
+	since := e.db.LastSeq
+	switch {
+	case since == 0:
+		// Første pull efter init/bind henter alt alligevel.
+	case e.fullPull:
+		e.progressf("Fetching every entry again (full pull)...\n")
+		since = 0
+	case e.db.PullSchema < currentPullSchema:
+		// Altid synlig (også i daemonen): den tager længere tid end normalt.
+		fmt.Fprintf(os.Stderr, "Fetching every entry of %s again once, to pick up data an older client version skipped (like custom icon images).\n", e.db.Name)
+		since = 0
+	}
+	newSeq, merged, deletionCount, err = e.pullSince(since)
+	if err == nil {
+		e.db.PullSchema = currentPullSchema
+	}
+	return newSeq, merged, deletionCount, err
+}
+
+// pullSince er selve pullet fra et givent seq; se pullChanges.
+func (e *runEnv) pullSince(since int64) (newSeq int64, merged, deletionCount int, err error) {
+	e.progressf("Fetching changes since seq=%d...\n", since)
+	changes, err := e.client.GetChanges(e.ctx, e.cfg.Server.DeviceToken, e.db.RemoteID, since, true)
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("GET /changes: %w", err)
 	}

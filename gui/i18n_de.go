@@ -147,6 +147,7 @@ func init() {
 		MoreActions:         "Weitere Aktionen",
 		PushNow:             "Jetzt pushen (nur hochladen)",
 		PullNow:             "Jetzt pullen (nur herunterladen)",
+		PullFull:            "Alles erneut vom Server holen",
 		DeleteOnServer:      "Auf dem Server löschen",
 		ConfirmDeleteServer: "Die Datenbank %q ENDGÜLTIG auf dem Server löschen?\n\nDas entfernt ALLE Einträge, Versionen, Freigaben und den Verlauf — für jeden Benutzer. Diese Aktion kann NICHT rückgängig gemacht werden. Ihre lokale .kdbx-Datei bleibt unberührt.",
 		NoDatabases:         "Noch keine Datenbanken. Klicken Sie auf „Datenbank hinzufügen“, um zu beginnen.",

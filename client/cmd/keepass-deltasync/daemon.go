@@ -477,6 +477,7 @@ func (w *dbWorker) doSync(ctx context.Context, state *daemonState, logf func(str
 	env.quiet = true
 	defer env.cleanup()
 
+	schemaBefore := w.db.PullSchema
 	newSeq, merged, deletions, err := env.pullChanges()
 	if err != nil {
 		logf("pull error: %v", err)
@@ -488,7 +489,7 @@ func (w *dbWorker) doSync(ctx context.Context, state *daemonState, logf func(str
 	// stemplet, så den fanges også her.
 	before := stampOf(w.db.LocalPath)
 	if merged == 0 && deletions == 0 && w.pushedStat.same(before) {
-		if newSeq != w.db.LastSeq {
+		if newSeq != w.db.LastSeq || w.db.PullSchema != schemaBefore {
 			w.db.LastSeq = newSeq
 			if err := config.Save(state.cfg); err != nil {
 				logf("save error: %v", err)

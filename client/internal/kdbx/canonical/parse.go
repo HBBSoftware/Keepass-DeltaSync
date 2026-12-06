@@ -306,7 +306,11 @@ func (t xmlTimes) toCanonical() (Times, error) {
 		UsageCount:      t.UsageCount,
 		LocationChanged: locChanged,
 	}
-	if expires && t.ExpiryTime != "" {
+	// Udløbsdatoen sendes med også når Expires=false. KeePassXC gemmer en dato
+	// uanset, og dens merge sammenligner feltet: uden datoen fik kopien en
+	// anden værdi end originalen, og et fuldt pull gav en "conflicting
+	// changes"-advarsel for hver post enheden selv havde oprettet.
+	if t.ExpiryTime != "" {
 		exp, err := parseKdbxTime(t.ExpiryTime)
 		if err != nil {
 			return Times{}, fmt.Errorf("expiry time: %w", err)

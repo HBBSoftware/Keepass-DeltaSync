@@ -82,8 +82,10 @@ func TestFromInnerXML_Basic(t *testing.T) {
 	if e.Times.Expires {
 		t.Error("Expires = true, want false")
 	}
-	if e.Times.ExpiresAt != nil {
-		t.Errorf("ExpiresAt = %v, want nil when Expires=false", e.Times.ExpiresAt)
+	// Datoen bevares selv når Expires=false: KeePassXC sammenligner feltet
+	// ved merge, så en anden værdi hos modtageren gav "conflicting changes".
+	if e.Times.ExpiresAt == nil {
+		t.Error("ExpiresAt = nil, want the ExpiryTime from the XML even when Expires=false")
 	}
 	if e.Times.UsageCount != 5 {
 		t.Errorf("UsageCount = %d, want 5", e.Times.UsageCount)

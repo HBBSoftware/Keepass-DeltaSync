@@ -17,7 +17,36 @@ project adheres to [Semantic Versioning](https://semver.org/).
   server: with a wrong pin the old scripts' login shows in the server log, the
   new ones' does not. Found in our own review.
 
+### Fixed
+
+- **"Delete on server" in the GUI always failed (GUI)** — the GUI asks for
+  confirmation itself and then ran `delete-database` without `--yes`, so the
+  command line client asked again, read an empty answer and stopped with
+  "aborted". The GUI now passes `--yes`. Reported in
+  [#6](https://gitlab.com/Star95/keepass-deltasync/-/issues/6).
+
+- **Custom icons stayed blank on a device that was updated late (client,
+  Android)** — a device still running an older version when another device
+  resent its entries with their icon images (1.10.4) dropped the images and
+  moved past those entries, so updating it later did not bring them back.
+  The first sync after updating now fetches every entry from the server once,
+  and never again. Reported in
+  [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
+
+- **A full pull warned "conflicting changes" for entries the device created
+  itself (client, Android)** — KeePassXC stores an expiry date on every entry,
+  also when it does not expire, and compares it when merging. That date was
+  only synced for entries that expire, so the copy on the other devices had a
+  different one. Nothing was lost (the local entry wins), but every such entry
+  produced a warning. The date is now synced for all entries.
+
 ### Added
+
+- **`pull --full` and `sync --full` (client, GUI, TUI)** — fetch every entry
+  from the server again, not only the changes since the last sync. Available
+  as "Fetch everything again from the server" in the GUI's ⋮ menu and as
+  "Full pull" in the terminal menu. Suggested in
+  [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
 
 - **Chrome and Edge extension** (`extension-chromium/`) — the same search &
   go extension, ported to the two Chromium browsers. The popup, the search and

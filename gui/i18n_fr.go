@@ -147,6 +147,7 @@ func init() {
 		MoreActions:         "Autres actions",
 		PushNow:             "Pousser maintenant (envoi seul)",
 		PullNow:             "Tirer maintenant (réception seule)",
+		PullFull:            "Tout récupérer à nouveau du serveur",
 		DeleteOnServer:      "Supprimer sur le serveur",
 		ConfirmDeleteServer: "Supprimer DÉFINITIVEMENT la base %q sur le serveur ?\n\nCela retire TOUTES les entrées, versions, partages et l'historique — pour tous les utilisateurs. Cette action est IRRÉVERSIBLE. Votre fichier .kdbx local reste intact.",
 		NoDatabases:         "Aucune base pour l'instant. Cliquez sur « Ajouter une base » pour commencer.",

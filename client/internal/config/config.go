@@ -163,6 +163,14 @@ type Database struct {
 	// intet billede at give videre. Gensendelsen sker ved første push efter
 	// opdateringen og aldrig igen.
 	IconsSynced bool `toml:"icons_synced,omitempty"`
+
+	// PullSchema er den version af wire-formatet denne enhed senest har
+	// hentet HELE databasen med. Når en klient lærer et nyt felt (som
+	// ikonbilleder i 1.10.4), har entries den allerede har pullet med en
+	// ældre klient, felterne smidt væk, og last_seq er rykket forbi dem —
+	// de hentes aldrig igen (#7). Er værdien lavere end klientens, henter
+	// næste pull alt fra seq 0 én gang og sætter den.
+	PullSchema int `toml:"pull_schema,omitempty"`
 }
 
 // LocalOnly rapporterer om databasen kun er registreret lokalt — altså at der

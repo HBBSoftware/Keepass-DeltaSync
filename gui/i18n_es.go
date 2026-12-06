@@ -147,6 +147,7 @@ func init() {
 		MoreActions:         "Más acciones",
 		PushNow:             "Enviar ahora (solo subida)",
 		PullNow:             "Recibir ahora (solo descarga)",
+		PullFull:            "Volver a recibir todo del servidor",
 		DeleteOnServer:      "Eliminar en el servidor",
 		ConfirmDeleteServer: "¿Eliminar DEFINITIVAMENTE la base de datos %q en el servidor?\n\nEsto quita TODAS las entradas, versiones, comparticiones e historial, para todos los usuarios. Esta acción NO se puede deshacer. Su archivo .kdbx local queda intacto.",
 		NoDatabases:         "Aún no hay bases de datos. Pulse «Añadir base de datos» para empezar.",

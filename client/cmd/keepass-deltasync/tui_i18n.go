@@ -50,6 +50,7 @@ type msgs struct {
 	miDatabases, miDatabasesDescSrv string
 	miSyncNow, miSyncNowDesc       string
 	miPull, miPullDesc             string
+	miPullFull, miPullFullDesc     string
 	miPush, miPushDesc             string
 	miStatusDesc                   string
 	miDatabasesDesc                string
@@ -208,6 +209,7 @@ var enMsgs = msgs{
 	miDatabases: "Databases", miDatabasesDescSrv: "List server databases",
 	miSyncNow: "Sync now", miSyncNowDesc: "Pull + push for a database",
 	miPull: "Pull", miPullDesc: "Fetch server changes into the local .kdbx",
+	miPullFull: "Full pull", miPullFullDesc: "Fetch every entry from the server again",
 	miPush: "Push", miPushDesc: "Send local changes to the server",
 	miStatusDesc:    "Show enrollment + last-seen",
 	miDatabasesDesc: "List local + server databases",
@@ -354,6 +356,7 @@ var daMsgs = msgs{
 	miDatabases: "Databaser", miDatabasesDescSrv: "List server-databaser",
 	miSyncNow: "Synk nu", miSyncNowDesc: "Pull + push for en database",
 	miPull: "Pull (hent)", miPullDesc: "Hent server-ændringer ind i lokal .kdbx",
+	miPullFull: "Hent alt igen", miPullFullDesc: "Hent alle entries fra serveren igen",
 	miPush: "Push (send)", miPushDesc: "Send lokale ændringer til serveren",
 	miStatusDesc:    "Vis enrollment + last-seen",
 	miDatabasesDesc: "List lokale + server-databaser",

@@ -205,6 +205,7 @@ type dict struct {
 	MoreActions         string
 	PushNow             string
 	PullNow             string
+	PullFull            string
 	DeleteOnServer      string
 	ConfirmDeleteServer string // "%q" = db-navn
 	NoDatabases         string
@@ -465,6 +466,7 @@ var dicts = map[lang]*dict{
 		MoreActions:         "Flere handlinger",
 		PushNow:             "Push nu (kun upload)",
 		PullNow:             "Pull nu (kun download)",
+		PullFull:            "Hent alt igen fra serveren",
 		DeleteOnServer:      "Slet på server",
 		ConfirmDeleteServer: "Slet databasen %q PERMANENT på serveren?\n\nDette fjerner ALLE entries, versioner, delinger og historik — for alle brugere. Handlingen kan IKKE fortrydes. Din lokale .kdbx-fil røres ikke.",
 		NoDatabases:         "Ingen databaser endnu. Klik 'Tilføj database' for at komme i gang.",
@@ -767,6 +769,7 @@ var dicts = map[lang]*dict{
 		MoreActions:         "More actions",
 		PushNow:             "Push now (upload only)",
 		PullNow:             "Pull now (download only)",
+		PullFull:            "Fetch everything again from the server",
 		DeleteOnServer:      "Delete on server",
 		ConfirmDeleteServer: "Delete the database %q PERMANENTLY on the server?\n\nThis removes ALL entries, versions, shares and history — for every user. This action CANNOT be undone. Your local .kdbx file is left untouched.",
 		NoDatabases:         "No databases yet. Click 'Add database' to get started.",

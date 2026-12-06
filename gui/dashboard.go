@@ -446,7 +446,8 @@ func (u *ui) dbMoreButton(db database) *hintIconButton {
 		if db.Bound {
 			items = append(items,
 				fyne.NewMenuItem(L.PushNow, func() { u.pushDatabase(db) }),
-				fyne.NewMenuItem(L.PullNow, func() { u.pullDatabase(db) }),
+				fyne.NewMenuItem(L.PullNow, func() { u.pullDatabase(db, false) }),
+				fyne.NewMenuItem(L.PullFull, func() { u.pullDatabase(db, true) }),
 				fyne.NewMenuItem(L.VersionsMenu, func() { u.showVersionsDialog(db) }),
 				fyne.NewMenuItemSeparator(),
 			)
@@ -487,14 +488,19 @@ func (u *ui) pushDatabase(db database) {
 }
 
 // pullDatabase kører `pull` (kun download) for databasen efter at have bedt om
-// masterpasswordet.
-func (u *ui) pullDatabase(db database) {
-	u.promptDBPassword(L.PullNow+" — "+db.Name, L.PullNow, db.Name, func(name, pw string) {
-		u.log("pull " + name + " …")
+// masterpasswordet. full henter alle entries igen i stedet for kun ændringer
+// siden sidste sync (#7).
+func (u *ui) pullDatabase(db database, full bool) {
+	label, cmd := L.PullNow, "pull "
+	if full {
+		label, cmd = L.PullFull, "pull --full "
+	}
+	u.promptDBPassword(label+" — "+db.Name, label, db.Name, func(name, pw string) {
+		u.log(cmd + name + " …")
 		u.async(func() any {
 			ctx, cancel := withTimeout(10 * time.Minute)
 			defer cancel()
-			return u.c.pull(ctx, name, pw)
+			return u.c.pull(ctx, name, pw, full)
 		}, u.afterDBOp)
 	})
 }

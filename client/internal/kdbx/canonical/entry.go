@@ -142,8 +142,9 @@ type Times struct {
 	Modified time.Time `json:"modified"`
 	Accessed time.Time `json:"accessed"`
 
-	// ExpiresAt er nil når Expires=false. KDBX gemmer en sentinel-tid
-	// her, men vi normaliserer til null på wiren for klarhed.
+	// ExpiresAt er KDBX's ExpiryTime. Den sendes også når Expires=false, så
+	// alle enheder har samme værdi (klienter før 1.10.5 sendte den kun når
+	// Expires=true, så den kan mangle — så bruges Modified som sentinel).
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	Expires   bool       `json:"expires"`
 

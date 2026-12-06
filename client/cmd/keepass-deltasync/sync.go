@@ -24,8 +24,9 @@ func runSync(args []string) error {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	pwStdin := fs.Bool("password-stdin", false, "read masterpassword from stdin instead of interactive prompt")
 	cliPath := fs.String("keepassxc-cli", "", "path to keepassxc-cli binary (overrides auto-detection)")
+	full := fs.Bool("full", false, "fetch every entry from the server again, not only changes since the last sync")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: keepass-deltasync sync <name> [--password-stdin] [--keepassxc-cli PATH]")
+		fmt.Fprintln(fs.Output(), "Usage: keepass-deltasync sync <name> [--full] [--password-stdin] [--keepassxc-cli PATH]")
 		fs.PrintDefaults()
 	}
 	if err := parseFlags(fs, args); err != nil {
@@ -46,6 +47,7 @@ func runSync(args []string) error {
 		return err
 	}
 	defer env.cleanup()
+	env.fullPull = *full
 
 	newSeq, merged, deletions, err := env.pullChanges()
 	if err != nil {
