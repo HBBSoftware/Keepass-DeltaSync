@@ -19,34 +19,14 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **"Delete on server" in the GUI always failed (GUI)** — the GUI asks for
-  confirmation itself and then ran `delete-database` without `--yes`, so the
-  command line client asked again, read an empty answer and stopped with
-  "aborted". The GUI now passes `--yes`. Reported in
-  [#6](https://gitlab.com/Star95/keepass-deltasync/-/issues/6).
-
-- **Custom icons stayed blank on a device that was updated late (client,
-  Android)** — a device still running an older version when another device
-  resent its entries with their icon images (1.10.4) dropped the images and
-  moved past those entries, so updating it later did not bring them back.
-  The first sync after updating now fetches every entry from the server once,
-  and never again. Reported in
+- **Custom icons stayed blank on a device that was updated late (Android)** —
+  same fix as client 1.10.5: the first sync after updating fetches every entry
+  from the server once. Reported in
   [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
 
-- **A full pull warned "conflicting changes" for entries the device created
-  itself (client, Android)** — KeePassXC stores an expiry date on every entry,
-  also when it does not expire, and compares it when merging. That date was
-  only synced for entries that expire, so the copy on the other devices had a
-  different one. Nothing was lost (the local entry wins), but every such entry
-  produced a warning. The date is now synced for all entries.
+- **Expiry date synced for all entries (Android)** — as in client 1.10.5.
 
 ### Added
-
-- **`pull --full` and `sync --full` (client, GUI, TUI)** — fetch every entry
-  from the server again, not only the changes since the last sync. Available
-  as "Fetch everything again from the server" in the GUI's ⋮ menu and as
-  "Full pull" in the terminal menu. Suggested in
-  [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
 
 - **Chrome and Edge extension** (`extension-chromium/`) — the same search &
   go extension, ported to the two Chromium browsers. The popup, the search and
@@ -213,6 +193,47 @@ project adheres to [Semantic Versioning](https://semver.org/).
   was hard to read against the near-black dark-theme background, affecting
   links, switches and buttons. A `values-night` override lightens it to
   `#A8C7FF`.
+
+## [client/v1.10.5] — 2026-12-06
+
+### Fixed
+
+- **Custom icons stayed blank on a device that was updated late (client)** —
+  a device still running an older version when another device resent its
+  entries with their icon images (1.10.4) dropped the images and moved past
+  those entries, so updating it later did not bring them back. The first sync
+  after updating now fetches every entry from the server once, and never
+  again (`pull_schema` in the config). Reported in
+  [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
+
+- **A full pull warned "conflicting changes" for entries the device created
+  itself (client)** — KeePassXC stores an expiry date on every entry, also
+  when it does not expire, and compares it when merging. That date was only
+  synced for entries that expire, so the copy on the other devices had a
+  different one. Nothing was lost (the local entry wins), but every such entry
+  produced a warning. The date is now synced for all entries.
+
+### Added
+
+- **`pull --full` and `sync --full` (client, TUI)** — fetch every entry from
+  the server again, not only the changes since the last sync. "Full pull" in
+  the terminal menu. Suggested in
+  [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
+
+## [gui/v0.3.12] — 2026-12-06
+
+### Fixed
+
+- **"Delete on server" always failed** — the GUI asks for confirmation itself
+  and then ran `delete-database` without `--yes`, so the command line client
+  asked again, read an empty answer and stopped with "aborted". The GUI now
+  passes `--yes`. Reported in
+  [#6](https://gitlab.com/Star95/keepass-deltasync/-/issues/6).
+
+### Added
+
+- **"Fetch everything again from the server"** in a database's ⋮ menu runs
+  `pull --full`. The Windows installer bundles command-line client 1.10.5.
 
 ## [android/v0.4.9] — 2026-12-05
 
