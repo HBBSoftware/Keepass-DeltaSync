@@ -1,0 +1,3 @@
+Custom icons that stayed blank on this device now show up: the first sync after updating fetches every entry from the server once.
+
+Expiry dates are now synced for all entries.

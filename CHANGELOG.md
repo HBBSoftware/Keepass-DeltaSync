@@ -17,15 +17,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
   server: with a wrong pin the old scripts' login shows in the server log, the
   new ones' does not. Found in our own review.
 
-### Fixed
-
-- **Custom icons stayed blank on a device that was updated late (Android)** —
-  same fix as client 1.10.5: the first sync after updating fetches every entry
-  from the server once. Reported in
-  [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
-
-- **Expiry date synced for all entries (Android)** — as in client 1.10.5.
-
 ### Added
 
 - **Chrome and Edge extension** (`extension-chromium/`) — the same search &
@@ -193,6 +184,20 @@ project adheres to [Semantic Versioning](https://semver.org/).
   was hard to read against the near-black dark-theme background, affecting
   links, switches and buttons. A `values-night` override lightens it to
   `#A8C7FF`.
+
+## [android/v0.4.10] — 2026-12-06
+
+### Fixed
+
+- **Custom icons stayed blank on a device that was updated late** — a phone
+  still running 0.4.8 when a desktop client resent its entries with their icon
+  images dropped the images and moved past those entries. The first sync after
+  updating now fetches every entry from the server once (`pullSchema` next to
+  `lastSeq`), and never again. Tested on a real database: one full pull, and
+  nothing was sent back to the server. Reported in
+  [#7](https://gitlab.com/Star95/keepass-deltasync/-/issues/7).
+
+- **Expiry date synced for all entries** — as in client 1.10.5.
 
 ## [client/v1.10.5] — 2026-12-06
 
