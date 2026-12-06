@@ -521,7 +521,10 @@ func (c *cli) push(ctx context.Context, name, masterPassword string) result {
 
 // pull spejler `keepass-deltasync pull --password-stdin <name>` — ensrettet
 // download/merge fra serveren. Flaget SKAL stå før <name>.
-func (c *cli) pull(ctx context.Context, name, masterPassword string) result {
+func (c *cli) pull(ctx context.Context, name, masterPassword string, full bool) result {
+	if full {
+		return c.run(ctx, masterPassword+"\n", "pull", "--full", "--password-stdin", name)
+	}
 	return c.run(ctx, masterPassword+"\n", "pull", "--password-stdin", name)
 }
 
@@ -572,9 +575,11 @@ func (c *cli) browserProbe(ctx context.Context, name, masterPassword string) res
 // sletter databasen PERMANENT på serveren (entries, versioner, delinger og
 // historik; CASCADE). Kun ejeren kan slette. target er helst UUID'et (virker
 // også for databaser der ikke er bundet lokalt), med navn som fallback. Den
-// lokale .kdbx-fil røres aldrig.
+// lokale .kdbx-fil røres aldrig. GUI'en har allerede spurgt brugeren
+// (deleteDatabaseServer), så --yes springer CLI'ens egen prompt over — uden
+// det læser CLI'en en tom stdin og afbryder (#6).
 func (c *cli) deleteDatabase(ctx context.Context, target string) result {
-	return c.run(ctx, "", "delete-database", target)
+	return c.run(ctx, "", "delete-database", target, "--yes")
 }
 
 // adminUser er én række fra `keepass-deltasync admin user-list`.
