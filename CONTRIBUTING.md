@@ -113,6 +113,10 @@ so a protocol change touches `client/` in the same commit — see
 
 ## Merge requests
 
+You don't need access to the project to contribute. Fork it, make your
+change on a branch in your fork, and open a merge request here. Access
+requests are declined, that's not personal, it's just how the project works.
+
 - Keep changes focused; one logical change per MR.
 - Make sure the relevant component's tests pass.
 - Update docs and `CHANGELOG.md` when behaviour changes.
