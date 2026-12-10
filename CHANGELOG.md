@@ -147,13 +147,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Deleting a folder did not send the deletion of its entries (Android)** —
-  same fix as client 1.10.6: KeePass moves only the folder to the recycle bin,
-  so the entries inside keep their old move time, which looked older than
-  their last sync, and their deletions were never sent. Entries in a deleted
-  folder now get the folder's move time. Found while fixing
-  [#8](https://gitlab.com/Star95/keepass-deltasync/-/issues/8).
-
 - **Deleting a folder left its entries alive on every other device.** Deleting
   a group in KeePass moves the group *with its contents* into the recycle bin,
   so the entries end up in a subgroup of the bin rather than directly in it.
@@ -191,6 +184,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
   was hard to read against the near-black dark-theme background, affecting
   links, switches and buttons. A `values-night` override lightens it to
   `#A8C7FF`.
+
+## [android/v0.4.11] — 2026-12-10
+
+### Fixed
+
+- **Deleting a folder did not send the deletion of its entries** —
+  same fix as client 1.10.6: KeePass moves only the folder to the recycle bin,
+  so the entries inside keep their old move time, which looked older than
+  their last sync, and their deletions were never sent. Entries in a deleted
+  folder now get the folder's move time. Found while fixing
+  [#8](https://gitlab.com/Star95/keepass-deltasync/-/issues/8).
 
 ## [client/v1.10.6] — 2026-12-10
 
