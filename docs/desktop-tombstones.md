@@ -1,7 +1,7 @@
 # Sletninger på desktop (issue #8)
 
 Status: **BESLUTTET** 2026-12-10, udgivet i client 1.10.6. Gælder
-desktop-klienten (Go). Android: se "Opfølgning" nederst.
+desktop-klienten (Go). Android: se nederst.
 
 ## Problemet
 
@@ -134,11 +134,11 @@ tjeneste).
   allerede er sendt. Gammel begrænsning, som et menneske ikke rammer.
 - **Ikke-opdaterede enheder** udfører stadig ikke sletninger.
 
-## Opfølgning: Android
+## Android
 
-Android modtager sletninger korrekt, men har afsenderfejlen: entries i en
-slettet mappe får deres egen `LocationChanged` som slettetidspunkt
-(`KotpassLocalStateAdapter.read`), så deres sletninger sendes ikke. Testen
-`read tombstones entries in a deleted folder inside the recycle bin` sætter
-`locationChanged` på entries, hvilket KeePass ikke gør. Bør rettes som på
-desktop. Desktop-modtagere klarer det allerede (gruppen tager indholdet med).
+Android modtager sletninger korrekt (den sletter selv hvert UUID). Den havde
+afsenderfejlen: entries i en slettet mappe fik deres egen `LocationChanged`
+som slettetidspunkt (`KotpassLocalStateAdapter.read`), så deres sletninger
+blev ikke sendt. Rettet på samme måde som desktop (mappens flyttetidspunkt),
+efter client 1.10.6. Den gamle test satte `locationChanged` på entries,
+hvilket KeePass ikke gør; der er nu en realistisk test ved siden af.

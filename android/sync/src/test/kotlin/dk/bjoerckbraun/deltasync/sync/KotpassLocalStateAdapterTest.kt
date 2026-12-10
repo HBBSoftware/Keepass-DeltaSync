@@ -419,6 +419,54 @@ class KotpassLocalStateAdapterTest {
     }
 
     @Test
+    fun `entries in a deleted folder get the folder's move time`() {
+        // Sådan ser det ud i virkeligheden (#8): KeePass flytter kun mappen,
+        // så entries i den beholder deres gamle LocationChanged. Var det
+        // slettetidspunktet, lå det før entry'ens sidste sync, og sletningen
+        // blev aldrig pushet.
+        val recycleBinId = UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")
+        val folderId = UUID.fromString("aaaa0000-0000-0000-0000-00000000000a")
+        val subId = UUID.fromString("bbbb0000-0000-0000-0000-00000000000b")
+        val inFolder = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd")
+        val inSub = UUID.fromString("dddddddd-dddd-dddd-dddd-eeeeeeeeeeee")
+        val old = Instant.parse("2026-05-01T09:00:00Z").toJavaInstant()
+        val movedAt = Instant.parse("2026-05-31T08:00:00Z")
+        val oldTimes = TimeData(old, old, old, null, old, false, 0)
+
+        fun oldEntry(uuid: UUID, title: String) = kotpassEntry(uuid, title).let {
+            it.copy(times = it.times!!.copy(lastModificationTime = old, locationChanged = old))
+        }
+
+        val db = freshDatabase()
+            .modifyParentGroup {
+                copy(
+                    groups = groups + Group(
+                        uuid = recycleBinId, name = "Recycle Bin", times = oldTimes,
+                        groups = listOf(
+                            Group(
+                                uuid = folderId, name = "Slettet mappe",
+                                times = oldTimes.copy(locationChanged = movedAt.toJavaInstant()),
+                                entries = listOf(oldEntry(inFolder, "IFolder")),
+                                groups = listOf(
+                                    Group(
+                                        uuid = subId, name = "Undermappe", times = oldTimes,
+                                        entries = listOf(oldEntry(inSub, "ISub")),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+            }
+            .modifyMeta { copy(recycleBinEnabled = true, recycleBinUuid = recycleBinId) }
+
+        val state = KotpassLocalStateAdapter.read(db)
+
+        assertEquals(movedAt, state.tombstones[inFolder.toString()])
+        assertEquals(movedAt, state.tombstones[inSub.toString()])
+    }
+
+    @Test
     fun `applyToDatabase removes tombstoned group`() {
         val workId = UUID.fromString("20000000-0000-0000-0000-000000000002")
         val db0 = freshDatabase().modifyParentGroup {
@@ -444,6 +492,11 @@ class KotpassLocalStateAdapterTest {
         val inSubFolder = UUID.fromString("dddddddd-dddd-dddd-dddd-eeeeeeeeeeee")
         val movedAt = Instant.parse("2026-05-31T08:00:00Z")
 
+        // Mappen blev flyttet til papirkurven på movedAt; uden tider sætter
+        // kotpass "nu", og så ville mappen se ud til at være slettet i dag.
+        val m = movedAt.toJavaInstant()
+        val folderTimes = TimeData(m, m, m, null, m, false, 0)
+
         fun trashed(uuid: UUID, title: String) = kotpassEntry(uuid, title).let {
             it.copy(times = it.times!!.copy(locationChanged = movedAt.toJavaInstant()))
         }
@@ -461,11 +514,13 @@ class KotpassLocalStateAdapterTest {
                             Group(
                                 uuid = deletedGroupId,
                                 name = "Slettet mappe",
+                                times = folderTimes,
                                 entries = listOf(trashed(inFolder, "IFolder")),
                                 groups = listOf(
                                     Group(
                                         uuid = deletedSubGroupId,
                                         name = "Undermappe",
+                                        times = folderTimes,
                                         entries = listOf(trashed(inSubFolder, "ISubFolder")),
                                     ),
                                 ),

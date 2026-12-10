@@ -136,6 +136,12 @@ object KotpassLocalStateAdapter {
      * nedarvning blev de læst som levende entries og pushet videre, så en
      * mappe-sletning aldrig nåede de andre enheder. Identisk med desktop's
      * `collectTree` i `client/internal/kdbx/xml.go`.
+     *
+     * [trashedAt] er hvornår den slettede mappe blev lagt i papirkurven: det
+     * seneste LocationChanged blandt grupperne under papirkurven. KeePass
+     * flytter kun selve mappen, så entries i den beholder deres gamle
+     * LocationChanged. Uden [trashedAt] fik de et slettetidspunkt fra før
+     * deres sidste sync, og sletningen blev aldrig pushet (#8).
      */
     private fun collectTree(
         group: Group,
@@ -144,8 +150,14 @@ object KotpassLocalStateAdapter {
         binaryPool: Map<ByteString, BinaryData>,
         state: LocalState,
         parentTrashed: Boolean = false,
+        trashedAt: Instant? = null,
     ) {
         val inRecycleBin = parentTrashed || (recycleBinUuid != null && group.uuid == recycleBinUuid)
+        val folderAt = if (parentTrashed) {
+            listOfNotNull(trashedAt, group.times?.locationChanged?.toKotlinInstant()).maxOrNull()
+        } else {
+            null
+        }
 
         // Reference som entries i denne gruppe + dens børn peger på: "" for
         // Root (sentinel), ellers gruppens UUID. Matcher desktop's collectTree.
@@ -156,9 +168,10 @@ object KotpassLocalStateAdapter {
                 // LocationChanged = tidspunktet entry'en blev flyttet i
                 // papirkurven; fallback til LastModificationTime, derefter
                 // epoch (defensivt — kotpass udfylder normalt begge).
-                val deletedAt = (entry.times?.locationChanged
+                val own = (entry.times?.locationChanged
                     ?: entry.times?.lastModificationTime)
                     ?.toKotlinInstant() ?: EPOCH
+                val deletedAt = if (folderAt != null && folderAt > own) folderAt else own
                 state.tombstones[entry.uuid.toString()] = deletedAt
                 continue
             }
@@ -176,7 +189,7 @@ object KotpassLocalStateAdapter {
                 val cg = Mapper.groupToCanonical(child, thisRef)
                 state.groups[cg.uuid] = cg
             }
-            collectTree(child, isRoot = false, recycleBinUuid, binaryPool, state, parentTrashed = inRecycleBin)
+            collectTree(child, isRoot = false, recycleBinUuid, binaryPool, state, parentTrashed = inRecycleBin, trashedAt = folderAt)
         }
     }
 
