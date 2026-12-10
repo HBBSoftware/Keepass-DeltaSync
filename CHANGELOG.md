@@ -147,33 +147,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Deletions never reached other desktop devices (client)** — a pull put
-  each deletion into the staging database's `<DeletedObjects>` and relied on
-  `keepassxc-cli merge` to remove the object. It never did: KeePassXC only
-  applies deletions in its "Synchronize" merge mode, and `keepassxc-cli merge`
-  cannot choose it. The log still said "+ N tombstones". The client now does
-  it itself: it looks each object up by UUID, moves it to the recycle bin with
-  `keepassxc-cli rm`/`rmdir` (as the user did on the other device), and checks
-  by UUID afterwards that exactly that object is gone. A deleted folder takes
-  its contents along, unless something in it was changed after the deletion
-  or never synced; then the folder stays and is sent again. An object changed
-  here after it was deleted elsewhere is kept. Two items with the same path
-  are not deleted, since `keepassxc-cli` can only address them by path and
-  could pick the wrong one; the client warns and retries after one is
-  renamed. Deletions that could not be applied are kept and retried, and the
-  summary counts the ones actually applied. The first sync after updating
-  fetches everything once, so deletions missed so far are applied too. See
-  [`docs/desktop-tombstones.md`](docs/desktop-tombstones.md). Reported in
-  [#8](https://gitlab.com/Star95/keepass-deltasync/-/issues/8).
-
-- **Deleting a folder did not send the deletion of its entries (client)** —
-  KeePassXC moves only the folder to the recycle bin; the entries inside keep
-  their old move time. That time was used as the deletion time, so it looked
-  older than the last sync and the deletion was never sent. Only the folder's
-  own deletion reached the server, and a new device got the entries in the
-  root. Entries in a deleted folder now get the folder's move time. Found
-  while testing #8.
-
 - **Deleting a folder left its entries alive on every other device.** Deleting
   a group in KeePass moves the group *with its contents* into the recycle bin,
   so the entries end up in a subgroup of the bin rather than directly in it.
@@ -211,6 +184,37 @@ project adheres to [Semantic Versioning](https://semver.org/).
   was hard to read against the near-black dark-theme background, affecting
   links, switches and buttons. A `values-night` override lightens it to
   `#A8C7FF`.
+
+## [client/v1.10.6] — 2026-12-10
+
+### Fixed
+
+- **Deletions never reached other desktop devices (client)** — a pull put
+  each deletion into the staging database's `<DeletedObjects>` and relied on
+  `keepassxc-cli merge` to remove the object. It never did: KeePassXC only
+  applies deletions in its "Synchronize" merge mode, and `keepassxc-cli merge`
+  cannot choose it. The log still said "+ N tombstones". The client now does
+  it itself: it looks each object up by UUID, moves it to the recycle bin with
+  `keepassxc-cli rm`/`rmdir` (as the user did on the other device), and checks
+  by UUID afterwards that exactly that object is gone. A deleted folder takes
+  its contents along, unless something in it was changed after the deletion
+  or never synced; then the folder stays and is sent again. An object changed
+  here after it was deleted elsewhere is kept. Two items with the same path
+  are not deleted, since `keepassxc-cli` can only address them by path and
+  could pick the wrong one; the client warns and retries after one is
+  renamed. Deletions that could not be applied are kept and retried, and the
+  summary counts the ones actually applied. The first sync after updating
+  fetches everything once, so deletions missed so far are applied too. See
+  [`docs/desktop-tombstones.md`](docs/desktop-tombstones.md). Reported in
+  [#8](https://gitlab.com/Star95/keepass-deltasync/-/issues/8).
+
+- **Deleting a folder did not send the deletion of its entries (client)** —
+  KeePassXC moves only the folder to the recycle bin; the entries inside keep
+  their old move time. That time was used as the deletion time, so it looked
+  older than the last sync and the deletion was never sent. Only the folder's
+  own deletion reached the server, and a new device got the entries in the
+  root. Entries in a deleted folder now get the folder's move time. Found
+  while testing #8.
 
 ## [android/v0.4.10] — 2026-12-06
 
