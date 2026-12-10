@@ -123,6 +123,37 @@ func (c *CLI) Merge(ctx context.Context, targetPath, sourcePath string, password
 	return nil
 }
 
+// Remove runs `keepassxc-cli rm -q <kdbx> <path>`: it moves the entry to the
+// recycle bin, or deletes it for good when it already is there or the bin is
+// disabled. path must be a full path with a leading slash (see Tree): without
+// it, keepassxc-cli also matches a bare title anywhere in the tree.
+func (c *CLI) Remove(ctx context.Context, kdbxPath, path string, password []byte) error {
+	return c.removeCmd(ctx, "rm", kdbxPath, path, password)
+}
+
+// RemoveGroup runs `keepassxc-cli rmdir -q <kdbx> <path>`, with the same
+// recycle-bin behaviour as Remove. path is a group path like "/A/B/".
+func (c *CLI) RemoveGroup(ctx context.Context, kdbxPath, path string, password []byte) error {
+	return c.removeCmd(ctx, "rmdir", kdbxPath, path, password)
+}
+
+func (c *CLI) removeCmd(ctx context.Context, verb, kdbxPath, path string, password []byte) error {
+	if !strings.HasPrefix(path, "/") {
+		return fmt.Errorf("keepassxc-cli %s: path %q must start with /", verb, path)
+	}
+	cmd := exec.CommandContext(ctx, c.binary, verb, "-q", kdbxPath, path)
+	cmd.Stdin = bytes.NewBuffer(passwordLine(password, 1))
+
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.Stdout = io.Discard
+
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("keepassxc-cli %s failed: %s", verb, cliErrMsg(stderr, err))
+	}
+	return nil
+}
+
 // passwordLine repeats password (followed by newline) the given number of
 // times. keepassxc-cli prompts for password twice when it's *setting* a
 // new password (import -p), once when *opening* an existing kdbx.

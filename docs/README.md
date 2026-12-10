@@ -25,6 +25,8 @@ Fælles dokumentation — protokol-specifikation, betjeningsguides, threat model
   multi-bruger sharing
 - `v3-canonical-entry-format.md` — platform-uafhængigt entry-format
 - `v4-group-sync.md` — gruppesynkronisering: struktur og entry-tilhørsforhold
+- `desktop-tombstones.md` — hvorfor desktop-klienten selv udfører sletninger,
+  og hvorfor tvetydige stier ikke slettes (#8)
 - `v5-multi-server-sync.md` — udveksling af blobs mellem to servere, i tre
   niveauer: kopi, fuld synk, filtreret pr. enhed
 - `backup-restore.md` — hvad en backup skal indeholde, og hvorfor restore

@@ -55,10 +55,11 @@ func runPull(args []string) error {
 		return fmt.Errorf("save config: %w", err)
 	}
 
-	if merged == 0 && deletions == 0 {
-		fmt.Println("Pull complete: nothing to merge.")
+	if merged == 0 && deletions == 0 && env.tombsApplied == 0 {
+		fmt.Println("Pull complete: nothing to merge." + env.pendingNote())
 	} else {
-		fmt.Printf("Pull complete: %d entries merged, %d tombstones applied. last_seq=%d\n", merged, deletions, newSeq)
+		fmt.Printf("Pull complete: %d entries merged, %d of %d deletions applied. last_seq=%d%s\n",
+			merged, env.tombsApplied, deletions, newSeq, env.pendingNote())
 	}
 	return nil
 }

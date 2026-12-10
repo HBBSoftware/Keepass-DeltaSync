@@ -580,7 +580,7 @@ Hvis `kotpass` ikke understøtter merge ordentligt: implementér en simpel entry-l
 
 1. **`keepassxc-cli merge` skal testes grundigt.** Specielt: håndterer den entry-history korrekt? Hvad sker der ved gruppestruktur-ændringer?
 
-2. **Tombstones er kritiske.** Hvis en entry slettes på maskine A og synces til server som tombstone, skal maskine B respektere det og ikke "genoprette" den ved næste push. KeePass har `DeletedObjects` i .kdbx-formatet — dette skal mappes.
+2. **Tombstones er kritiske.** Hvis en entry slettes på maskine A og synces til server som tombstone, skal maskine B respektere det og ikke "genoprette" den ved næste push. KeePass har `DeletedObjects` i .kdbx-formatet — dette skal mappes. Desktop: `keepassxc-cli merge` udfører IKKE sletninger (kun i Synchronize-tilstand, som CLI'en ikke kan vælge); klienten sletter selv, og tvetydige stier slettes ikke. Se `docs/desktop-tombstones.md`.
 
 3. **Atomicity i push.** Hvis klienten pusher 10 entries og afbrydes efter 5, skal det være OK. Hver entry-PUT er sin egen transaktion på serveren. Klienten holder en liste over "pending pushes" lokalt og retrier.
 

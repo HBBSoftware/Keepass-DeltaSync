@@ -171,6 +171,66 @@ type Database struct {
 	// de hentes aldrig igen (#7). Er værdien lavere end klientens, henter
 	// næste pull alt fra seq 0 én gang og sætter den.
 	PullSchema int `toml:"pull_schema,omitempty"`
+
+	// Tombstones er de UUID'er serveren har en sletning for, som denne enhed
+	// har hentet (#8, docs/desktop-tombstones.md). `keepassxc-cli merge`
+	// udfører ikke sletninger, så klienten gør det selv, og listen husker
+	// hvor langt den er nået:
+	//
+	//   - Pending: sletningen er ikke udført lokalt endnu (tvetydig sti,
+	//     gruppe med indhold uden sletning, fejl). Prøves igen.
+	//   - Ellers: udført. Push sender aldrig en sletning for et UUID på
+	//     listen, så objektet i papirkurven ikke sendes i ring mellem enhederne.
+	//
+	// Et UUID fjernes, når objektet er ændret lokalt efter sletningen (lokal
+	// ændring vinder og pushes), eller når serveren sender en levende version
+	// (restore).
+	Tombstones map[string]Tombstone `toml:"tombstones,omitempty"`
+}
+
+// Tombstone er én sletning fra serveren; se Database.Tombstones.
+type Tombstone struct {
+	DeletedAt string `toml:"deleted_at"` // RFC 3339, serverens modified_at
+	Pending   bool   `toml:"pending,omitempty"`
+	// Keep: objektet bliver stående, fordi det er ændret her efter
+	// sletningen eller rummer noget nyt. Næste push sender det med
+	// LocationChanged = nu, så enheder der har det i papirkurven, flytter
+	// det ud igen; derefter glemmes sletningen.
+	Keep bool `toml:"keep,omitempty"`
+}
+
+// DeletedAtTime er DeletedAt som tid; zero-time hvis feltet er korrupt.
+func (t Tombstone) DeletedAtTime() time.Time {
+	v, err := time.Parse(time.RFC3339, t.DeletedAt)
+	if err != nil {
+		return time.Time{}
+	}
+	return v
+}
+
+// AddTombstone registrerer en hentet sletning. En sletning vi allerede har
+// udført med samme eller nyere tidspunkt, røres ikke — ellers ville hvert
+// fuldt pull sætte alle gamle sletninger i kø igen. En nyere sletning
+// sættes i kø.
+func (d *Database) AddTombstone(uuid string, deletedAt time.Time) {
+	if d.Tombstones == nil {
+		d.Tombstones = make(map[string]Tombstone)
+	}
+	if prev, ok := d.Tombstones[uuid]; ok && !prev.Pending && !deletedAt.After(prev.DeletedAtTime()) {
+		return
+	}
+	d.Tombstones[uuid] = Tombstone{DeletedAt: deletedAt.UTC().Format(time.RFC3339), Pending: true}
+}
+
+// PendingTombstones tæller de sletninger, der endnu ikke er udført lokalt.
+func (d *Database) PendingTombstones() int {
+	n := 0
+	for _, t := range d.Tombstones {
+		if t.Pending {
+			n++
+		}
+	}
+	return n
 }
 
 // LocalOnly rapporterer om databasen kun er registreret lokalt — altså at der

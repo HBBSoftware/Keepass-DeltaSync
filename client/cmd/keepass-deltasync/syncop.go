@@ -55,6 +55,9 @@ type runEnv struct {
 	// fullPull får næste pullChanges til at hente alt fra seq 0 i stedet for
 	// fra last_seq (`pull --full` / `sync --full`).
 	fullPull bool
+	// tombsApplied tæller sletninger fra serveren der er udført lokalt i
+	// denne kørsel (pull og push), til opsummeringen (#8).
+	tombsApplied int
 }
 
 // currentPullSchema er wire-formatets version set fra pull-siden. Hæves når
@@ -62,7 +65,8 @@ type runEnv struct {
 // pullede de entries med en gammel klient henter dem én gang til (#7).
 //
 //	1: custom ikonbilleder (1.10.4) og udløbsdato uden Expires (1.10.5)
-const currentPullSchema = 1
+//	2: sletninger, som desktop-klienten aldrig udførte (#8, 1.10.6)
+const currentPullSchema = 2
 
 // progressf skriver per-cycle progress til stderr, men no-op'er hvis quiet
 // er sat. Warnings og errors må ikke bruge denne — de skal printes uanset.
@@ -319,7 +323,7 @@ func (e *runEnv) pullChanges() (newSeq int64, merged, deletionCount int, err err
 		since = 0
 	case e.db.PullSchema < currentPullSchema:
 		// Altid synlig (også i daemonen): den tager længere tid end normalt.
-		fmt.Fprintf(os.Stderr, "Fetching every entry of %s again once, to pick up data an older client version skipped (like custom icon images).\n", e.db.Name)
+		fmt.Fprintf(os.Stderr, "Fetching every entry of %s again once, to pick up what an older client version skipped (custom icon images, deletions made on other devices).\n", e.db.Name)
 		since = 0
 	}
 	newSeq, merged, deletionCount, err = e.pullSince(since)
@@ -364,12 +368,20 @@ func (e *runEnv) pullSince(since int64) (newSeq int64, merged, deletionCount int
 		// re-pushede for evigt.
 		e.db.RecordEntryStateIfNewer(c.UUID, modAt.UTC().Format("2006-01-02T15:04:05Z"))
 
-		// Tombstones (entry ELLER gruppe) → DeletedObjects; keepassxc-cli's
-		// merge sletter det matchende objekt by-UUID i target.
+		// Tombstones (entry ELLER gruppe) → DeletedObjects i staging, så
+		// mergeGroupTree ikke genskaber slettede grupper.
+		//
+		// Merge udfører dem dog ikke (#8): kun i Synchronize-tilstand, som
+		// keepassxc-cli ikke kan vælge. De registreres derfor også i
+		// db.Tombstones, og applyTombstones udfører dem efter merge.
 		if c.Deleted {
 			deletions = append(deletions, kdbx.StagingDeletion{UUID: c.UUID, DeletedAt: modAt})
+			e.db.AddTombstone(c.UUID, modAt)
 			continue
 		}
+		// En levende version af et slettet objekt: det er gendannet på
+		// serveren (restore). Glem sletningen.
+		delete(e.db.Tombstones, c.UUID)
 		if c.Kind == 2 {
 			g, gerr := decryptToGroup(e.entryKey, blob, c.UUID, modAt)
 			if gerr != nil {
@@ -470,6 +482,10 @@ func (e *runEnv) pullSince(since int64) (newSeq int64, merged, deletionCount int
 	// — hvilket både genudsender sletningen og fodrer sikkerhedsspærren med
 	// falske mistanker, indtil den til sidst nægtede at slette noget som helst.
 	e.db.KnownGroups = pruneKnownGroups(e.db.KnownGroups, deletions)
+
+	// Merge er lykkedes og seq skal videre, uanset hvad: en sletning der ikke
+	// kan udføres nu, står i db.Tombstones og prøves igen.
+	e.runTombstones()
 
 	return changes.CurrentSeq, len(entries), len(deletions), nil
 }
@@ -602,6 +618,10 @@ const (
 // avancere db.LastSeq forbi denne værdi, så vores egne pushes ikke pulles
 // tilbage ved næste sync.
 func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err error) {
+	// Sletninger der ventede (tvetydig sti, fejl), prøves igen før eksporten,
+	// så eksporten ser resultatet.
+	e.runTombstones()
+
 	e.progressf("Exporting kdbx via keepassxc-cli...\n")
 	xmlBytes, err := e.cli.Export(e.ctx, e.db.LocalPath, e.password)
 	if err != nil {
@@ -613,6 +633,7 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 		return 0, 0, 0, fmt.Errorf("parse export: %w", err)
 	}
 	entries, groups, deletions := exp.Entries, exp.Groups, exp.Deletions
+	requeued := 0
 
 	if force {
 		e.progressf("Pushing all %d groups + %d entries + %d tombstones (force).\n", len(groups), len(entries), len(deletions))
@@ -648,8 +669,19 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 		// Som for entries: en flytning af gruppen bumper LocationChanged,
 		// ikke ModifiedAt — brug den seneste som push-trigger.
 		gTrigger := laterTime(g.ModifiedAt, g.LocationChanged)
+		if requeueResurrected(e.db, g.UUID, gTrigger) {
+			requeued++
+		}
+		if tombstoneHolds(e.db, g.UUID, gTrigger) {
+			continue // slettet på serveren og ikke ændret siden; heller ikke med force
+		}
+		kept := keptAt(e.db, g.UUID)
+		if !kept.IsZero() {
+			g.LocationChanged = kept
+			gTrigger = kept
+		}
 		resend := backfillIcons && iconFor(g.CustomIconUUID, exp.Icons) != nil
-		if !force && !resend && !shouldPush(e.db.EntryStates, g.UUID, gTrigger) {
+		if !force && !resend && kept.IsZero() && !shouldPush(e.db.EntryStates, g.UUID, gTrigger) {
 			continue
 		}
 		blob, gerr := encodeGroupToBlob(e.entryKey, g, exp.Icons)
@@ -664,6 +696,7 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 			maxSeq = resp.Seq
 		}
 		e.db.RecordEntryState(g.UUID, gTrigger.UTC().Format("2006-01-02T15:04:05Z"))
+		forgetTombstone(e.db, g.UUID)
 		pushed++
 	}
 
@@ -676,6 +709,9 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 		currentGroups[g.UUID] = true
 	}
 	doomed, unexplained := doomedGroups(e.db.KnownGroups, currentGroups, exp.TrashedGroups)
+	// Grupper serveren allerede har slettet, er dem vi selv har lagt i
+	// papirkurven: send ikke sletningen tilbage (#8).
+	doomed = withoutKnownDeleted(e.db, doomed)
 
 	// Sikkerhedsspærre. En eksport der pludselig mangler størstedelen af de
 	// kendte grupper UDEN at de ligger i papirkurven er næsten altid et
@@ -699,6 +735,7 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 			if derr != nil {
 				return pushed, deleted, maxSeq, fmt.Errorf("DELETE group %s: %w", known, derr)
 			}
+			recordOwnDeletion(e.db, known, delTime)
 			if resp.Seq > maxSeq {
 				maxSeq = resp.Seq
 			}
@@ -712,11 +749,21 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 		// Flyt-detektion: en flytning mellem grupper bumper LocationChanged,
 		// ikke nødvendigvis ModifiedAt — brug den seneste som push-trigger.
 		trigger := laterTime(en.ModifiedAt, en.LocationChanged)
+		if requeueResurrected(e.db, en.UUID, trigger) {
+			requeued++
+		}
+		if tombstoneHolds(e.db, en.UUID, trigger) {
+			continue // slettet på serveren og ikke ændret siden; heller ikke med force
+		}
+		kept := keptAt(e.db, en.UUID)
+		if !kept.IsZero() {
+			trigger = kept
+		}
 		resend := backfillIcons && entryHasIcon(en.Fragment, exp.Icons)
-		if !force && !resend && !shouldPush(e.db.EntryStates, en.UUID, trigger) {
+		if !force && !resend && kept.IsZero() && !shouldPush(e.db.EntryStates, en.UUID, trigger) {
 			continue
 		}
-		blob, eerr := encodeFragmentToBlob(e.entryKey, en.UUID, en.ParentGroupUUID, en.Fragment, exp.Icons)
+		blob, eerr := encodeFragmentToBlobAt(e.entryKey, en.UUID, en.ParentGroupUUID, en.Fragment, exp.Icons, kept)
 		if eerr != nil {
 			return pushed, deleted, maxSeq, eerr
 		}
@@ -728,10 +775,16 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 			maxSeq = resp.Seq
 		}
 		e.db.RecordEntryState(en.UUID, trigger.UTC().Format("2006-01-02T15:04:05Z"))
+		forgetTombstone(e.db, en.UUID)
 		pushed++
 	}
 
 	for _, d := range deletions {
+		// Serveren har allerede sletningen; objektet ligger i papirkurven
+		// fordi vi selv lagde det der. Gælder også med force (#8).
+		if knownDeleted(e.db, d.UUID) {
+			continue
+		}
 		if !force && !shouldPush(e.db.EntryStates, d.UUID, d.DeletedAt) {
 			continue
 		}
@@ -743,10 +796,18 @@ func (e *runEnv) pushChanges(force bool) (pushed, deleted int, maxSeq int64, err
 			maxSeq = resp.Seq
 		}
 		e.db.RecordEntryState(d.UUID, d.DeletedAt.UTC().Format("2006-01-02T15:04:05Z"))
+		recordOwnDeletion(e.db, d.UUID, d.DeletedAt)
 		deleted++
 	}
 
 	e.db.IconsSynced = true
+
+	// Slettede objekter der er dukket op igen: læg dem i papirkurven nu.
+	// Daemonen pusher kun når filen er ændret, så ventede vi til næste
+	// runde, kunne de blive liggende til brugeren gemmer noget.
+	if requeued > 0 {
+		e.runTombstones()
+	}
 	return pushed, deleted, maxSeq, nil
 }
 
@@ -786,9 +847,18 @@ func shouldPush(states map[string]string, uuid string, currentMtime time.Time) b
 // resultatet. Fejlmeddelelser inkluderer entry-UUID for at gøre push-fejl
 // debugbare.
 func encodeFragmentToBlob(entryKey []byte, uuid, parentGroup string, fragment []byte, icons map[string]kdbx.CustomIcon) ([]byte, error) {
+	return encodeFragmentToBlobAt(entryKey, uuid, parentGroup, fragment, icons, time.Time{})
+}
+
+// encodeFragmentToBlobAt er encodeFragmentToBlob, men sætter LocationChanged
+// til locationChanged, når den ikke er zero (et beholdt objekt, se keptAt).
+func encodeFragmentToBlobAt(entryKey []byte, uuid, parentGroup string, fragment []byte, icons map[string]kdbx.CustomIcon, locationChanged time.Time) ([]byte, error) {
 	ce, err := canonical.FromInnerXML(fragment)
 	if err != nil {
 		return nil, fmt.Errorf("entry %s: parse fragment: %w", uuid, err)
+	}
+	if !locationChanged.IsZero() {
+		ce.Times.LocationChanged = locationChanged
 	}
 	// v4: bær entry'ens gruppe-placering med i blob'en (tom = Root-sentinel).
 	ce.ParentGroup = parentGroup

@@ -524,8 +524,8 @@ func (w *dbWorker) doSync(ctx context.Context, state *daemonState, logf func(str
 	// stemplet ikke længere, og næste runde pusher.
 	w.pushedStat = before
 
-	if merged > 0 || deletions > 0 || pushed > 0 || deleted > 0 {
-		logf("sync: pulled %d (+ %d tombstones), pushed %d (+ %d tombstones). last_seq=%d",
-			merged, deletions, pushed, deleted, newSeq)
+	if merged > 0 || deletions > 0 || env.tombsApplied > 0 || pushed > 0 || deleted > 0 {
+		logf("sync: pulled %d (+ %d deletions, %d applied), pushed %d (+ %d deletions). last_seq=%d%s",
+			merged, deletions, env.tombsApplied, pushed, deleted, newSeq, env.pendingNote())
 	}
 }

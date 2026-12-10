@@ -69,7 +69,7 @@ func runSync(args []string) error {
 		return fmt.Errorf("save config: %w", err)
 	}
 
-	fmt.Printf("Sync complete: pulled %d entries (+ %d tombstones), pushed %d entries (+ %d tombstones). last_seq=%d\n",
-		merged, deletions, pushed, deleted, newSeq)
+	fmt.Printf("Sync complete: pulled %d entries (+ %d deletions, %d applied), pushed %d entries (+ %d deletions). last_seq=%d%s\n",
+		merged, deletions, env.tombsApplied, pushed, deleted, newSeq, env.pendingNote())
 	return nil
 }

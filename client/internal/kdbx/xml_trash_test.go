@@ -3,6 +3,8 @@
 package kdbx
 
 import (
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -153,5 +155,34 @@ func TestParseExport_NoRecycleBinNothingTrashed(t *testing.T) {
 	}
 	if len(exp.Groups) != 2 || len(exp.Entries) != 3 {
 		t.Errorf("træet skal være uændret: %d grupper, %d entries", len(exp.Groups), len(exp.Entries))
+	}
+}
+
+// Sådan ser det ud i virkeligheden (#8): KeePassXC flytter kun mappen, så
+// entries i den beholder deres gamle LocationChanged. Slettetidspunktet skal
+// være mappens, ellers er det ældre end entry'ens sidste sync, og push sender
+// aldrig sletningen.
+func TestParseExport_DeletedGroupEntriesGetFolderTime(t *testing.T) {
+	entryRe := regexp.MustCompile(`(?s)<Entry>.*?</Entry>`)
+	x := entryRe.ReplaceAllStringFunc(deletedGroupXML(), func(e string) string {
+		return strings.ReplaceAll(e, "2026-05-28T11:30:00Z", "2026-05-01T09:00:00Z")
+	})
+	if strings.Count(x, "2026-05-01T09:00:00Z") != 2 {
+		t.Fatal("testdata ikke omskrevet som ventet")
+	}
+	exp, err := ParseExportFull([]byte(x))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 5, 28, 11, 30, 0, 0, time.UTC) // mappen "Slettet"s LocationChanged
+	n := 0
+	for _, d := range exp.Deletions {
+		n++
+		if !d.DeletedAt.Equal(want) {
+			t.Errorf("%s: DeletedAt = %v, vil have mappens tidspunkt %v", d.UUID, d.DeletedAt, want)
+		}
+	}
+	if n != 2 {
+		t.Errorf("%d sletninger, vil have 2", n)
 	}
 }

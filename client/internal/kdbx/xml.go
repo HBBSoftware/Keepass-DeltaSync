@@ -175,7 +175,7 @@ func ParseExportFull(xmlBytes []byte) (*Export, error) {
 		exp.Icons[uuid] = CustomIcon{UUID: uuid, Data: data, Name: ic.Name,
 			Modified: parseKdbxTimeOrZero(ic.LastModificationTime)}
 	}
-	if err := collectTree(&doc.Root.Group, recycleBinUUID, true, false, exp); err != nil {
+	if err := collectTree(&doc.Root.Group, recycleBinUUID, true, false, time.Time{}, exp); err != nil {
 		return nil, err
 	}
 
@@ -223,8 +223,21 @@ func activeRecycleBinUUID(m meta) string {
 // levende entries med en forældregruppe der samtidig blev tombstonet — og
 // dukkede så op i roden på alle andre enheder. Grupper i undertræet emittes
 // ikke som synkede Groups; de opsamles i Export.TrashedGroups.
-func collectTree(g *group, recycleBinUUID string, isRoot, parentTrashed bool, exp *Export) error {
+//
+// trashedAt er hvornår den slettede mappe blev lagt i papirkurven: det seneste
+// <LocationChanged> blandt de grupper vi er gået igennem under papirkurven.
+// KeePassXC flytter kun selve mappen, så entries i den beholder deres gamle
+// LocationChanged. Uden trashedAt fik de et slettetidspunkt fra før deres
+// sidste sync, push sendte aldrig sletningen, og serveren beholdt dem som
+// levende (#8): andre enheder ventede på sletninger der aldrig kom, og en ny
+// enhed fik entries'ne lagt i roden.
+func collectTree(g *group, recycleBinUUID string, isRoot, parentTrashed bool, trashedAt time.Time, exp *Export) error {
 	inRecycleBin := parentTrashed || (recycleBinUUID != "" && g.UUID == recycleBinUUID)
+	if parentTrashed {
+		if lc := parseKdbxTimeOrZero(g.Times.LocationChanged); lc.After(trashedAt) {
+			trashedAt = lc
+		}
+	}
 
 	// Reference som entries i denne gruppe + dens børn skal pege på: "" for
 	// Root (sentinel), ellers gruppens standard-UUID.
@@ -254,6 +267,9 @@ func collectTree(g *group, recycleBinUUID string, isRoot, parentTrashed bool, ex
 			t, err := parseKdbxTime(ts)
 			if err != nil {
 				return fmt.Errorf("recycle-bin deletion-time for entry %s: %w", uuid, err)
+			}
+			if trashedAt.After(t) {
+				t = trashedAt
 			}
 			exp.Deletions = append(exp.Deletions, Deletion{UUID: uuid, DeletedAt: t})
 			continue
@@ -294,7 +310,7 @@ func collectTree(g *group, recycleBinUUID string, isRoot, parentTrashed bool, ex
 			}
 			exp.Groups = append(exp.Groups, gr)
 		}
-		if err := collectTree(child, recycleBinUUID, false, inRecycleBin, exp); err != nil {
+		if err := collectTree(child, recycleBinUUID, false, inRecycleBin, trashedAt, exp); err != nil {
 			return err
 		}
 	}
