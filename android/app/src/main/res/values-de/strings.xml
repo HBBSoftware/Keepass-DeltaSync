@@ -12,6 +12,11 @@
     <string name="action_setup_database">Datenbank einrichten</string>
     <string name="action_sync_now">Jetzt synchronisieren</string>
     <string name="action_share_database">Datenbank freigeben</string>
+    <string name="action_backups">Sicherungen der Datenbankdatei</string>
+    <string name="backups_title">Sicherungen der Datenbankdatei</string>
+    <string name="backup_saved_title">Sicherung gespeichert</string>
+    <string name="backup_saved_message">Die Kopie ist mit dem Master-Passwort verschlüsselt, das die Datenbank zum Zeitpunkt der Sicherung hatte. Öffne sie in KeePassDX oder KeePassXC, um Einträge zurückzuholen.</string>
+    <string name="backup_save_failed">Die Sicherung konnte nicht gespeichert werden.</string>
     <string name="action_unenroll">Gerätezugang vergessen</string>
 
     <string name="server_required_label">Server erforderlich</string>

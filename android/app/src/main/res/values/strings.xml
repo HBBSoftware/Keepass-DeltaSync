@@ -13,6 +13,11 @@
     <string name="action_setup_database">Set up database</string>
     <string name="action_sync_now">Sync now</string>
     <string name="action_share_database">Share database</string>
+    <string name="action_backups">Backups of the database file</string>
+    <string name="backups_title">Backups of the database file</string>
+    <string name="backup_saved_title">Backup saved</string>
+    <string name="backup_saved_message">The copy is encrypted with the master password the database had when the backup was taken. Open it in KeePassDX or KeePassXC to get entries back.</string>
+    <string name="backup_save_failed">Could not save the backup.</string>
     <string name="action_unenroll">Forget device credentials</string>
 
     <string name="server_required_label">Server required</string>

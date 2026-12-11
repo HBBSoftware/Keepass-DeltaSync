@@ -26,6 +26,12 @@ import java.io.OutputStream
 class SafKdbxFile(
     private val context: Context,
     private val uri: Uri,
+    /**
+     * Får filens nuværende indhold lige før det overskrives (se
+     * [KdbxBackupStore]). Fejler backuppen, skrives der alligevel; ellers
+     * ville en fuld disk standse al sync.
+     */
+    private val backup: ((ByteArray) -> Unit)? = null,
 ) : KdbxFile {
 
     @Throws(IOException::class)
@@ -42,6 +48,14 @@ class SafKdbxFile(
         // brug-cases (få MB) er memory OK.
         val buffer = java.io.ByteArrayOutputStream()
         action(buffer)
+
+        // Backup af det, vi er ved at overskrive. Læses igen her og ikke ved
+        // sync-start, så en ændring gemt af KeePassDX i mellemtiden også
+        // kommer med.
+        backup?.let { save ->
+            runCatching { save(open().use { it.readBytes() }) }
+                .onFailure { Log.w(TAG, "backup before write failed; writing anyway", it) }
+        }
 
         // Nu skriver vi det færdige indhold til SAF. "wt" mode = write+truncate.
         // Nogle DocumentsProviders ignorerer "t", og så ligger resten af en

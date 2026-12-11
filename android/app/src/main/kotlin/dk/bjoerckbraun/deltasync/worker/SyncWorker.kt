@@ -18,6 +18,7 @@ import dk.bjoerckbraun.deltasync.persistence.DatabaseConfigStore
 import dk.bjoerckbraun.deltasync.persistence.DataStoreSyncStatePersistence
 import dk.bjoerckbraun.deltasync.persistence.EncryptedPassphraseStore
 import dk.bjoerckbraun.deltasync.persistence.KeystoreTokenStore
+import dk.bjoerckbraun.deltasync.persistence.KdbxBackupStore
 import dk.bjoerckbraun.deltasync.persistence.SafKdbxFile
 import dk.bjoerckbraun.deltasync.persistence.LastSyncStore
 import dk.bjoerckbraun.deltasync.persistence.SyncProbeStore
@@ -79,7 +80,8 @@ class SyncWorker(
             baseUrl = credentials.serverUrl,
             deviceToken = credentials.deviceToken,
         )
-        val safFile = SafKdbxFile(applicationContext, config.uri)
+        val backups = KdbxBackupStore(applicationContext)
+        val safFile = SafKdbxFile(applicationContext, config.uri) { backups.save(it, config.kdbxName) }
         val persistence = DataStoreSyncStatePersistence(applicationContext)
         val probeStore = SyncProbeStore(applicationContext)
         val lastSyncStore = LastSyncStore(applicationContext)

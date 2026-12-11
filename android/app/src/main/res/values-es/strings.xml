@@ -12,6 +12,11 @@
     <string name="action_setup_database">Configurar base de datos</string>
     <string name="action_sync_now">Sincronizar ahora</string>
     <string name="action_share_database">Compartir base de datos</string>
+    <string name="action_backups">Copias de seguridad del archivo</string>
+    <string name="backups_title">Copias de seguridad del archivo de la base</string>
+    <string name="backup_saved_title">Copia de seguridad guardada</string>
+    <string name="backup_saved_message">La copia está cifrada con la contraseña maestra que tenía la base cuando se hizo la copia. Ábrela en KeePassDX o KeePassXC para recuperar entradas.</string>
+    <string name="backup_save_failed">No se pudo guardar la copia de seguridad.</string>
     <string name="action_unenroll">Olvidar las credenciales del dispositivo</string>
 
     <string name="server_required_label">Se necesita un servidor</string>

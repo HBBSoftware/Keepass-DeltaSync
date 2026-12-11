@@ -31,6 +31,7 @@ import dk.bjoerckbraun.deltasync.persistence.DatabaseConfigStore
 import dk.bjoerckbraun.deltasync.persistence.DataStoreSyncStatePersistence
 import dk.bjoerckbraun.deltasync.persistence.EncryptedPassphraseStore
 import dk.bjoerckbraun.deltasync.persistence.KeystoreTokenStore
+import dk.bjoerckbraun.deltasync.persistence.KdbxBackupStore
 import dk.bjoerckbraun.deltasync.persistence.SafKdbxFile
 import dk.bjoerckbraun.deltasync.persistence.KnownKeyStore
 import dk.bjoerckbraun.deltasync.persistence.LastSyncStore
@@ -74,6 +75,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var setupButton: MaterialButton
     private lateinit var syncNowButton: MaterialButton
     private lateinit var shareButton: MaterialButton
+    private lateinit var backupsButton: MaterialButton
     private lateinit var unenrollButton: MaterialButton
     private lateinit var serverRequiredCard: MaterialCardView
     private lateinit var autoSyncCard: MaterialCardView
@@ -85,6 +87,32 @@ class MainActivity : FragmentActivity() {
     private val enrollLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result -> if (result.resultCode == RESULT_OK) refreshStatus() }
+
+    /** Backuppen brugeren valgte at gemme, mens filvælgeren er åben. */
+    private var backupToExport: KdbxBackupStore.Backup? = null
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val backup = backupToExport
+        backupToExport = null
+        if (uri == null || backup == null) return@registerForActivityResult
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+                backup.file.inputStream().use { it.copyTo(out) }
+            }
+        }
+        if (ok.isSuccess) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.backup_saved_title)
+                .setMessage(R.string.backup_saved_message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        } else {
+            android.util.Log.w("MainActivity", "backup export failed", ok.exceptionOrNull())
+            Toast.makeText(this, R.string.backup_save_failed, Toast.LENGTH_LONG).show()
+        }
+    }
 
     private val setupLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -110,6 +138,7 @@ class MainActivity : FragmentActivity() {
         setupButton = findViewById(R.id.setupButton)
         syncNowButton = findViewById(R.id.syncNowButton)
         shareButton = findViewById(R.id.shareButton)
+        backupsButton = findViewById(R.id.backupsButton)
         unenrollButton = findViewById(R.id.unenrollButton)
         serverRequiredCard = findViewById(R.id.serverRequiredCard)
         autoSyncCard = findViewById(R.id.autoSyncCard)
@@ -136,6 +165,8 @@ class MainActivity : FragmentActivity() {
         shareButton.setOnClickListener {
             startActivity(Intent(this, ShareActivity::class.java))
         }
+
+        backupsButton.setOnClickListener { showBackups() }
 
         // Bekræftelse først: knappen sidder under de daglige handlinger, og et
         // fejlramt tryk kaster enhedens token væk. Det kan ikke fortrydes fra
@@ -164,10 +195,44 @@ class MainActivity : FragmentActivity() {
         refreshStatus()
     }
 
+    /**
+     * Liste over backups af .kdbx-filen. Valg af én åbner Androids
+     * filvælger, så den kan gemmes et sted, KeePassDX kan åbne den fra.
+     * Ingen gendannelse oven i den rigtige fil: for let at overskrive noget
+     * nyere.
+     */
+    private fun showBackups() {
+        val backups = KdbxBackupStore(applicationContext).list()
+        if (backups.isEmpty()) return
+        val labels = backups.map { b ->
+            val time = DateUtils.formatDateTime(
+                this, b.takenAt.toEpochMilli(),
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR,
+            )
+            "$time · ${android.text.format.Formatter.formatShortFileSize(this, b.size)}\n${b.kdbxName}"
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.backups_title)
+            .setItems(labels) { _, i ->
+                val b = backups[i]
+                backupToExport = b
+                val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")
+                    .withZone(java.time.ZoneId.systemDefault())
+                    .format(b.takenAt)
+                exportBackupLauncher.launch("${b.kdbxName.removeSuffix(".kdbx")}-backup-$stamp.kdbx")
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun refreshStatus() {
         val credentials = tokenStore.load()
         val config = configStore.load()
         renderDeviceFingerprint(credentials)
+        // Uafhængigt af tilstanden: backups kan være nyttige, også efter
+        // databasen er fjernet fra appen.
+        backupsButton.visibility =
+            if (KdbxBackupStore(applicationContext).list().isEmpty()) View.GONE else View.VISIBLE
 
         when {
             credentials == null -> {
@@ -517,7 +582,8 @@ class MainActivity : FragmentActivity() {
                 runCatching {
                     val api = ApiClient(credentials.serverUrl, credentials.deviceToken)
                     val crypto = GomobileCryptoSession.open(passphrase.toByteArray(), config.databaseId)
-                    val kdbxFile = SafKdbxFile(applicationContext, config.uri)
+                    val backups = KdbxBackupStore(applicationContext)
+                    val kdbxFile = SafKdbxFile(applicationContext, config.uri) { backups.save(it, config.kdbxName) }
                     val kdbxCredentials = Credentials.from(EncryptedValue.fromString(passphrase))
                     val sync = Synchronizer(
                         kdbxFile = kdbxFile,

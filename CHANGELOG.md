@@ -19,6 +19,16 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Backups of the database file (Android)** — right before the app overwrites
+  the `.kdbx` after a sync, it keeps a copy of the file exactly as it was, in
+  the app's own storage (no extra permissions, not part of Android's cloud
+  backup). It keeps the five newest and the newest of each of the last seven
+  days, and skips a copy identical to the last one. "Backups of the database
+  file" on the main screen lists them and saves one wherever you choose, to
+  open in KeePassDX or KeePassXC with the master password the database had at
+  the time. There is deliberately no restore over the real file: too easy to
+  overwrite something newer.
+
 - **Chrome and Edge extension** (`extension-chromium/`) — the same search &
   go extension, ported to the two Chromium browsers. The popup, the search and
   the background logic are not copied: `extension-chromium/package.sh` reads
