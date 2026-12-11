@@ -19,15 +19,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Backups of the database file (Android)** — right before the app overwrites
-  the `.kdbx` after a sync, it keeps a copy of the file exactly as it was, in
-  the app's own storage (no extra permissions, not part of Android's cloud
-  backup). It keeps the five newest and the newest of each of the last seven
-  days, and skips a copy identical to the last one. "Backups of the database
-  file" on the main screen lists them and saves one wherever you choose, to
-  open in KeePassDX or KeePassXC with the master password the database had at
-  the time. There is deliberately no restore over the real file: too easy to
-  overwrite something newer.
 
 - **Chrome and Edge extension** (`extension-chromium/`) — the same search &
   go extension, ported to the two Chromium browsers. The popup, the search and
@@ -157,18 +148,6 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **A KDBX 3.1 database was rejected as "wrong password" (Android)** — when a
-  file is overwritten with a shorter version and the storage provider ignores
-  the request to truncate it, the end of the old file stays behind. KeePassXC
-  and KeePassDX stop at the last block and never notice; kotpass decrypts a
-  KDBX 3.x payload in one go, so the leftover bytes broke the padding and were
-  reported as a wrong key, which cleared the remembered password and stopped
-  background sync. The app now finds the real end of a KDBX 3.x file itself
-  (checking the key against the stream start bytes, so a wrong password is
-  still a wrong password), ignores what follows, truncates the file after
-  writing when the provider allows it, and logs the cause of a failed sync.
-  KDBX 4 was never affected. Reported in
-  [#9](https://gitlab.com/Star95/keepass-deltasync/-/issues/9).
 
 - **Deleting a folder left its entries alive on every other device.** Deleting
   a group in KeePass moves the group *with its contents* into the recycle bin,
@@ -207,6 +186,35 @@ project adheres to [Semantic Versioning](https://semver.org/).
   was hard to read against the near-black dark-theme background, affecting
   links, switches and buttons. A `values-night` override lightens it to
   `#A8C7FF`.
+
+## [android/v0.4.12] — 2026-12-11
+
+### Added
+
+- **Backups of the database file** — right before the app overwrites
+  the `.kdbx` after a sync, it keeps a copy of the file exactly as it was, in
+  the app's own storage (no extra permissions, not part of Android's cloud
+  backup). It keeps the five newest and the newest of each of the last seven
+  days, and skips a copy identical to the last one. "Backups of the database
+  file" on the main screen lists them and saves one wherever you choose, to
+  open in KeePassDX or KeePassXC with the master password the database had at
+  the time. There is deliberately no restore over the real file: too easy to
+  overwrite something newer.
+
+### Fixed
+
+- **A KDBX 3.1 database was rejected as "wrong password"** — when a
+  file is overwritten with a shorter version and the storage provider ignores
+  the request to truncate it, the end of the old file stays behind. KeePassXC
+  and KeePassDX stop at the last block and never notice; kotpass decrypts a
+  KDBX 3.x payload in one go, so the leftover bytes broke the padding and were
+  reported as a wrong key, which cleared the remembered password and stopped
+  background sync. The app now finds the real end of a KDBX 3.x file itself
+  (checking the key against the stream start bytes, so a wrong password is
+  still a wrong password), ignores what follows, truncates the file after
+  writing when the provider allows it, and logs the cause of a failed sync.
+  KDBX 4 was never affected. Reported in
+  [#9](https://gitlab.com/Star95/keepass-deltasync/-/issues/9).
 
 ## [android/v0.4.11] — 2026-12-10
 

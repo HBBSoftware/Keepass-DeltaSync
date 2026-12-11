@@ -27,8 +27,8 @@ android {
         // Keystore-forankret EncryptedSharedPreferences er mere robust dér.
         minSdk = 23
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.4.11"
+        versionCode = 18
+        versionName = "0.4.12"
     }
 
     compileOptions {
