@@ -585,6 +585,8 @@ class MainActivity : FragmentActivity() {
                     // midlertidig fil-fejl pille ved password og tvinge bruger
                     // til at taste igen "hver gang". Alt andet beholder det
                     // gemte password så næste forsøg/baggrunds-tick kan retrye.
+                    // Altid i logcat, så en fejl kan diagnosticeres (#9).
+                    android.util.Log.w("MainActivity", "sync failed", e)
                     val wrongPassword = e is CryptoError.InvalidKey
                     if (wrongPassword) {
                         passphraseStore.clear()

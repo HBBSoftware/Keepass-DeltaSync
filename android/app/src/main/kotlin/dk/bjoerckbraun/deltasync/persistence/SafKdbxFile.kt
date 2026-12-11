@@ -3,6 +3,8 @@ package dk.bjoerckbraun.deltasync.persistence
 
 import android.content.Context
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.provider.DocumentsContract
 import dk.bjoerckbraun.deltasync.sync.KdbxFile
 import java.io.IOException
@@ -42,9 +44,30 @@ class SafKdbxFile(
         action(buffer)
 
         // Nu skriver vi det færdige indhold til SAF. "wt" mode = write+truncate.
+        // Nogle DocumentsProviders ignorerer "t", og så ligger resten af en
+        // længere, gammel fil tilbage bagi (#9). Når vi får en rigtig fil-
+        // deskriptor, afkorter vi derfor selv til den skrevne længde. Er det
+        // en pipe (cloud-udbydere), kan det ikke lade sig gøre, og vi stoler
+        // på udbyderen som før.
+        val pfd = runCatching { context.contentResolver.openFileDescriptor(uri, "wt") }.getOrNull()
+        if (pfd != null) {
+            ParcelFileDescriptor.AutoCloseOutputStream(pfd).use { out ->
+                buffer.writeTo(out)
+                out.flush()
+                runCatching {
+                    val ch = out.channel
+                    if (ch.size() > buffer.size()) ch.truncate(buffer.size().toLong())
+                }.onFailure { Log.i(TAG, "could not truncate $uri after write: $it") }
+            }
+            return
+        }
         context.contentResolver.openOutputStream(uri, "wt")?.use { sink ->
             buffer.writeTo(sink)
         } ?: throw IOException("ContentResolver returned null OutputStream for $uri")
+    }
+
+    private companion object {
+        const val TAG = "SafKdbxFile"
     }
 
     /**

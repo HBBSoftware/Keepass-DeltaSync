@@ -216,4 +216,9 @@ data class SyncResult(
     val pushedDeletions: Int,
     /** Den nye værdi af LocalState.lastSeq. */
     val newLastSeq: Long,
+    /**
+     * Gamle bytes efter databasens slutning i den lokale fil, som blev
+     * ignoreret ved læsning (#9). 0 i det normale tilfælde.
+     */
+    val trimmedTrailingBytes: Int = 0,
 )

@@ -147,6 +147,19 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A KDBX 3.1 database was rejected as "wrong password" (Android)** — when a
+  file is overwritten with a shorter version and the storage provider ignores
+  the request to truncate it, the end of the old file stays behind. KeePassXC
+  and KeePassDX stop at the last block and never notice; kotpass decrypts a
+  KDBX 3.x payload in one go, so the leftover bytes broke the padding and were
+  reported as a wrong key, which cleared the remembered password and stopped
+  background sync. The app now finds the real end of a KDBX 3.x file itself
+  (checking the key against the stream start bytes, so a wrong password is
+  still a wrong password), ignores what follows, truncates the file after
+  writing when the provider allows it, and logs the cause of a failed sync.
+  KDBX 4 was never affected. Reported in
+  [#9](https://gitlab.com/Star95/keepass-deltasync/-/issues/9).
+
 - **Deleting a folder left its entries alive on every other device.** Deleting
   a group in KeePass moves the group *with its contents* into the recycle bin,
   so the entries end up in a subgroup of the bin rather than directly in it.

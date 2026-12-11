@@ -3,7 +3,6 @@ package dk.bjoerckbraun.deltasync.sync
 
 import app.keemobile.kotpass.database.Credentials
 import app.keemobile.kotpass.database.KeePassDatabase
-import app.keemobile.kotpass.database.decode
 import app.keemobile.kotpass.database.encode
 import dk.bjoerckbraun.deltasync.api.ApiClient
 
@@ -47,9 +46,9 @@ class Synchronizer(
     fun sync(databaseId: String): SyncResult {
         // 1. Indlæs .kdbx via abstraktionen.
         progress.onProgress(SyncProgressEvent.Loading)
-        val db: KeePassDatabase = kdbxFile.open().use { input ->
-            KeePassDatabase.decode(input, credentials)
-        }
+        // KdbxDecoder tåler gamle bytes efter databasens slutning (#9).
+        val decoded = KdbxDecoder.decode(kdbxFile.open().use { it.readBytes() }, credentials)
+        val db: KeePassDatabase = decoded.db
 
         // 2. Read til LocalState
         val state = KotpassLocalStateAdapter.read(db)
@@ -87,6 +86,6 @@ class Synchronizer(
         )
 
         progress.onProgress(SyncProgressEvent.Done)
-        return result
+        return result.copy(trimmedTrailingBytes = decoded.trimmedTrailingBytes)
     }
 }
