@@ -206,7 +206,7 @@ class MainActivity : FragmentActivity() {
         if (backups.isEmpty()) return
         val labels = backups.map { b ->
             val time = DateUtils.formatDateTime(
-                this, b.takenAt.toEpochMilli(),
+                this, b.takenAtMillis,
                 DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR,
             )
             "$time · ${android.text.format.Formatter.formatShortFileSize(this, b.size)}\n${b.kdbxName}"
@@ -216,9 +216,8 @@ class MainActivity : FragmentActivity() {
             .setItems(labels) { _, i ->
                 val b = backups[i]
                 backupToExport = b
-                val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")
-                    .withZone(java.time.ZoneId.systemDefault())
-                    .format(b.takenAt)
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT)
+                    .format(java.util.Date(b.takenAtMillis))
                 exportBackupLauncher.launch("${b.kdbxName.removeSuffix(".kdbx")}-backup-$stamp.kdbx")
             }
             .setNegativeButton(android.R.string.cancel, null)

@@ -3,18 +3,19 @@ package dk.bjoerckbraun.deltasync.sync
 
 import org.junit.jupiter.api.Test
 import java.time.Instant
-import java.time.ZoneId
+import java.util.TimeZone
 import kotlin.test.assertEquals
 
 class BackupRetentionTest {
-    private val zone = ZoneId.of("Europe/Copenhagen")
-    private val now = Instant.parse("2026-12-11T12:00:00Z")
-    private fun t(s: String) = Instant.parse(s)
+    private val tz = TimeZone.getTimeZone("Europe/Copenhagen")
+    private val offset: (Long) -> Int = tz::getOffset
+    private fun t(s: String) = Instant.parse(s).toEpochMilli()
+    private val now = t("2026-12-11T12:00:00Z")
 
     @Test
     fun `keeps the five newest`() {
-        val times = (0 until 8).map { now.minusSeconds(60L * it) }
-        assertEquals(times.take(5).toSet(), BackupRetention.keep(times, now, zone))
+        val times = (0 until 8).map { now - 60_000L * it }
+        assertEquals(times.take(5).toSet(), BackupRetention.keep(times, now, offset))
     }
 
     @Test
@@ -36,14 +37,14 @@ class BackupRetentionTest {
                 t("2026-12-11T08:00:00Z"), t("2026-12-11T07:00:00Z"),
                 t("2026-12-10T20:00:00Z"), t("2026-12-06T10:00:00Z"),
             ),
-            BackupRetention.keep(times, now, zone),
+            BackupRetention.keep(times, now, offset),
         )
     }
 
     @Test
     fun `old backups survive while they are among the five newest`() {
         val times = listOf(t("2026-11-01T10:00:00Z"), t("2026-10-01T10:00:00Z"))
-        assertEquals(times.toSet(), BackupRetention.keep(times, now, zone))
+        assertEquals(times.toSet(), BackupRetention.keep(times, now, offset))
     }
 
     @Test
@@ -52,7 +53,7 @@ class BackupRetentionTest {
         val times = listOf(t("2026-12-10T10:00:00Z"), t("2026-12-09T23:30:00Z"))
         assertEquals(
             setOf(t("2026-12-10T10:00:00Z")),
-            BackupRetention.keep(times, now, zone, latest = 0),
+            BackupRetention.keep(times, now, offset, latest = 0),
         )
     }
 }
